@@ -9,15 +9,17 @@ Wire formats (newline-terminated, 115200 baud):
     ROTATE  ROTATE_<speed%>_<degrees>[_<seconds>]     e.g. ROTATE_60_90   (+CCW)
     STOP    STOP
     TEST    TEST
+    IR      IR                                        (one reading; see monitor_ir)
 
 Run this file directly for an interactive prompt (type ? at any prompt for help).
 """
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import serial  # pyserial
 
@@ -34,7 +36,7 @@ class BotCommand:
     """
     One command for the robot.
 
-    kind     : "MOTOR", "STRAFE", "ROTATE", "STOP", or "TEST"
+    kind     : "MOTOR", "STRAFE", "ROTATE", "STOP", "TEST", or "IR"
     motor    : "LF", "RF", "LB", "RB" or "ALL" (MOTOR only)
     speed    : percent. MOTOR: -100..100 (negative = reverse). STRAFE/ROTATE: 0..100
     angle    : STRAFE: degrees +CCW from east (90 = forward).
@@ -69,6 +71,11 @@ class BotCommand:
     def test(cls) -> "BotCommand":
         return cls(kind="TEST")
 
+    @classmethod
+    def ir(cls) -> "BotCommand":
+        """Ask the Arduino for one reading of both IR sensors."""
+        return cls(kind="IR")
+
     # ---- validation ----
     def __post_init__(self) -> None:
         self.kind = self.kind.upper()
@@ -97,7 +104,7 @@ class BotCommand:
             if self.seconds is not None and self.seconds <= 0:
                 raise ValueError("seconds must be > 0 (or None to estimate from degrees)")
 
-        elif self.kind in ("STOP", "TEST"):
+        elif self.kind in ("STOP", "TEST", "IR"):
             pass
 
         else:
@@ -168,6 +175,8 @@ Commands:
   3  rotate  Spin in place. Positive degrees = CCW, negative = CW
   4  stop    Brake all motors immediately
   5  test    Run the built-in automatic motor test sequence
+  6  ir      Live IR sensor monitor:  L : ### B  R: ### W  (B/G/W = black/gray/white)
+               Press Ctrl+C to stop monitoring
   q  quit    Exit
 
 Type ? at any prompt to see help for that prompt.
@@ -228,7 +237,7 @@ def prompt_for_command() -> Optional[BotCommand]:
     """
     print(MENU_HELP)
     while True:
-        choice = input("Command [1-5, q, ?]: ").strip().lower()
+        choice = input("Command [1-6, q, ?]: ").strip().lower()
 
         if choice in ("?", "h", "help"):
             print(MENU_HELP)
@@ -286,8 +295,75 @@ def prompt_for_command() -> Optional[BotCommand]:
         elif choice in ("5", "test"):
             return BotCommand.test()
 
+        elif choice in ("6", "ir"):
+            return BotCommand.ir()
+
         else:
-            print("  Unrecognized choice. Enter 1-5, q to quit, or ? for help.")
+            print("  Unrecognized choice. Enter 1-6, q to quit, or ? for help.")
+
+
+# ---------------------------------------------------------------------------
+# Live IR monitor
+# ---------------------------------------------------------------------------
+
+# Matches the Arduino's reply, e.g.  "Left | A0 raw: 123 | D0: 0 | BLACK"
+_IR_LINE = re.compile(r"^(Left|Right)\s*\|\s*A0 raw:\s*(\d+)\s*\|\s*D0:\s*\d+\s*\|\s*(.+)$")
+_CLASS_LETTER = {"BLACK": "B", "GRAY": "G", "WHITE": "W"}
+
+
+def read_ir_once(ser: serial.Serial, timeout: float = 0.6) -> Tuple[Dict[str, Tuple[int, str]], List[str]]:
+    """
+    Send one IR command and parse the reply.
+
+    Returns (readings, other_lines) where readings maps "Left"/"Right" to
+    (raw_value, letter) with letter being B, G, W (or ? if uncalibrated), and
+    other_lines holds any unrelated lines the Arduino printed (e.g. perimeter-retreat messages).
+    """
+    ser.write((BotCommand.ir().to_wire() + "\n").encode("ascii"))
+    ser.flush()
+
+    readings: Dict[str, Tuple[int, str]] = {}
+    others: List[str] = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and len(readings) < 2:
+        raw = ser.readline()
+        if not raw:
+            continue
+        line = raw.decode("ascii", errors="replace").strip()
+        match = _IR_LINE.match(line)
+        if match:
+            side, value, label = match.groups()
+            readings[side] = (int(value), _CLASS_LETTER.get(label.strip().upper(), "?"))
+        elif line:
+            others.append(line)
+    return readings, others
+
+
+def monitor_ir(ser: serial.Serial) -> None:
+    """
+    Continually poll the IR sensors and show them on one updating line:
+
+        L :  123 B   R:  845 W
+
+    (raw value, then B = black, G = gray, W = white). Press Ctrl+C to stop.
+    """
+    print("Monitoring IR sensors. Press Ctrl+C to stop.")
+    try:
+        while True:
+            readings, others = read_ir_once(ser)
+
+            # Show any other messages from the Arduino on their own line
+            for line in others:
+                print(f"\r{' ' * 40}\r{line}")
+
+            if "Left" in readings and "Right" in readings:
+                lv, ll = readings["Left"]
+                rv, rl = readings["Right"]
+                print(f"\rL : {lv:>4} {ll}   R: {rv:>4} {rl}   ", end="", flush=True)
+            else:
+                print("\rNo reply from Arduino...        ", end="", flush=True)
+    except KeyboardInterrupt:
+        print()
 
 
 if __name__ == "__main__":
@@ -301,6 +377,9 @@ if __name__ == "__main__":
                 command = prompt_for_command()
                 if command is None:
                     break
+                if command.kind == "IR":
+                    monitor_ir(bot)
+                    continue
                 print(">>", command.to_wire())
                 for reply in send_command(bot, command):
                     print("<<", reply)

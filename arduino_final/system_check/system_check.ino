@@ -282,8 +282,8 @@ void printIRStatus() {
 // ---- Perimeter avoidance settings ----
 const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
 const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
-const float ESCAPE_SPEED_PCT = 30.0f;  // retreat speed
-const float ESCAPE_SECONDS = 0.3f;     // retreat duration (tune so it clears the white line)
+const float ESCAPE_SPEED_PCT = 60.0f;  // retreat speed
+const float ESCAPE_SECONDS = 0.6f;     // retreat duration (tune so it clears the white line)
 const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
 
 bool escaping = false;
@@ -495,6 +495,12 @@ void handleCommand(char *cmd) {
   // Uppercase
   for (char *p = cmd; *p; p++) *p = toupper(*p);
 
+  // IR readings are read-only, so they must not cancel a perimeter retreat
+  if (strcmp(cmd, "IR") == 0) {
+    printIRStatus();
+    return;
+  }
+
   // Any new command cancels a perimeter retreat in progress
   escaping = false;
   escapeTries = 0;
@@ -507,11 +513,6 @@ void handleCommand(char *cmd) {
   if (strcmp(cmd, "TEST") == 0) {
     stopAllMotors();
     testSteppersAndMotors();
-    return;
-  }
-
-  if (strcmp(cmd, "IR") == 0) {
-    printIRStatus();
     return;
   }
 
