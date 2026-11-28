@@ -16,8 +16,25 @@
               STRAFE_100_180_3  strafe left at 100% for 3 s
         SPEED % is the duty of the fastest wheel; the other wheels are scaled to match.
 
+    ROTATE_<SPEED%>_<DEGREES>[_<SECONDS>]   spin in place
+        DEGREES sign sets direction: positive = CCW, negative = CW (same +CCW
+        convention as STRAFE). SPEED % is the duty of every wheel (0-100).
+        If SECONDS is given, the robot spins for that long and the magnitude of
+        DEGREES only supplies the direction.
+        If SECONDS is omitted, run time is estimated from |DEGREES| using the
+        DEG_PER_SEC_AT_100 calibration constant below (open loop, no heading sensor).
+        e.g.  ROTATE_60_90        turn about 90 deg CCW at 60% (estimated time)
+              ROTATE_80_-180_2    spin CW at 80% for 2 s
+
     STOP    brake all motors immediately
     TEST    run the full automatic motor test sequence
+    IR      print the current IR sensor readings once
+
+  IR SAFETY: if either IR sensor reads WHITE, all motors are stopped. While a sensor
+  still reads white, any motor command is cancelled again on the next loop pass.
+  (The blocking TEST sequence is not interrupted by the IR check.)
+  IR sensors: Sensor 1 -> A0 (analog), A1 (digital); Sensor 2 -> A2 (analog), A3 (digital).
+  Calibrate whiteValue/blackValue per sensor in irSensors[] below.
 
   Commands are non-blocking: each motor stops on its own timer.
 
@@ -31,6 +48,16 @@
 
 #include <AccelStepper.h>
 #include <SparkFun_TB6612.h>
+
+// IRSensor is defined up here (before any function) so the Arduino IDE's
+// auto-generated function prototypes can see the type.
+struct IRSensor {
+  const char* name;
+  int analogPin;
+  int digitalPin;
+  int whiteValue;   // raw reading over white
+  int blackValue;   // raw reading over black
+};
 
 // ---------------- Stepper pins ----------------
 #define L_STEP_EN   22
@@ -181,6 +208,85 @@ int findMotor(const char *name) {
   return -1;
 }
 
+// ---------------- IR reflectance sensors ----------------
+IRSensor irSensors[] = {
+  // name,      analog, digital, white, black   (CALIBRATE white/black per sensor)
+  { "Sensor 1", A0,     A1,      100,   800 },
+  { "Sensor 2", A2,     A3,      100,   800 }
+};
+
+const int NUM_IR_SENSORS = sizeof(irSensors) / sizeof(irSensors[0]);
+const int IR_NUM_SAMPLES = 10;  // averaging to reduce noise
+
+void initIRSensors() {
+  for (int i = 0; i < NUM_IR_SENSORS; i++) {
+    pinMode(irSensors[i].digitalPin, INPUT);
+  }
+}
+
+int readIRAveraged(int pin) {
+  long sum = 0;
+  for (int i = 0; i < IR_NUM_SAMPLES; i++) {
+    sum += analogRead(pin);
+    delay(2);
+  }
+  return sum / IR_NUM_SAMPLES;
+}
+
+const char* classifyIR(const IRSensor& sensor, int value) {
+  long span = (long)sensor.blackValue - sensor.whiteValue;
+  if (span == 0) return "CHECK CALIBRATION";
+
+  // Position between white (0%) and black (100%)
+  long pct = ((long)(value - sensor.whiteValue) * 100) / span;
+
+  if (pct < 33) return "WHITE";
+  if (pct < 66) return "GRAY";
+  return "BLACK";
+}
+
+bool anyMotorActive() {
+  for (int i = 0; i < NUM_MOTORS; i++) {
+    if (motorActive[i]) return true;
+  }
+  return false;
+}
+
+// Print the current reading of every IR sensor (IR command)
+void printIRStatus() {
+  for (int i = 0; i < NUM_IR_SENSORS; i++) {
+    int raw = readIRAveraged(irSensors[i].analogPin);
+    int d = digitalRead(irSensors[i].digitalPin);
+
+    Serial.print(irSensors[i].name);
+    Serial.print(F(" | A0 raw: "));
+    Serial.print(raw);
+    Serial.print(F(" | D0: "));
+    Serial.print(d);
+    Serial.print(F(" | "));
+    Serial.println(classifyIR(irSensors[i], raw));
+  }
+}
+
+// Call every loop(): if either sensor reads WHITE, stop all motors
+void checkIRSensors() {
+  int whiteIdx = -1;
+  for (int i = 0; i < NUM_IR_SENSORS; i++) {
+    int raw = readIRAveraged(irSensors[i].analogPin);
+    if (strcmp(classifyIR(irSensors[i], raw), "WHITE") == 0 && whiteIdx < 0) {
+      whiteIdx = i;
+    }
+  }
+
+  // Only act (and report) when something is actually running
+  if (whiteIdx >= 0 && anyMotorActive()) {
+    stopAllMotors();
+    Serial.print(F("IR STOP: "));
+    Serial.print(irSensors[whiteIdx].name);
+    Serial.println(F(" reads WHITE, all motors stopped"));
+  }
+}
+
 // ---------------- Mecanum strafe ----------------
 /*
   Mecanum wheels in an X layout (viewed from above, rollers form an X).
@@ -221,6 +327,49 @@ void strafe(float speedPct, float angleDeg, float seconds) {
   startMotor(findMotor("RF"), rf * scale, seconds);
   startMotor(findMotor("LB"), lb * scale, seconds);
   startMotor(findMotor("RB"), rb * scale, seconds);
+}
+
+// ---------------- Rotate in place ----------------
+// CALIBRATE THIS: measured robot rotation rate (deg/sec) with all wheels at 100%.
+// Only used to estimate run time when ROTATE is sent without a SECONDS value.
+const float DEG_PER_SEC_AT_100 = 180.0f;
+
+/*
+  Spin in place. Positive degrees = CCW (viewed from above), negative = CW.
+  CCW spin: left wheels backward, right wheels forward.
+
+    LF = -w    LB = -w    RF = +w    RB = +w     (w = signed wheel duty)
+
+  seconds <= 0 -> estimate time from |degrees| and DEG_PER_SEC_AT_100.
+*/
+void rotate(float speedPct, float degrees, float seconds) {
+  speedPct = constrain(fabs(speedPct), 0.0f, 100.0f);
+
+  if (degrees == 0 || speedPct == 0) {
+    Serial.println(F("ROTATE needs non-zero speed and degrees"));
+    return;
+  }
+
+  float dir = (degrees > 0) ? 1.0f : -1.0f;   // +1 = CCW, -1 = CW
+  float w = dir * speedPct;
+
+  if (seconds <= 0) {
+    float degPerSec = DEG_PER_SEC_AT_100 * speedPct / 100.0f;
+    seconds = fabs(degrees) / degPerSec;
+  }
+
+  Serial.print(F("ROTATE "));
+  Serial.print(dir > 0 ? F("CCW") : F("CW"));
+  Serial.print(F(" at "));
+  Serial.print(speedPct, 0);
+  Serial.print(F("% for "));
+  Serial.print(seconds, 2);
+  Serial.println(F(" s"));
+
+  startMotor(findMotor("LF"), -w, seconds);
+  startMotor(findMotor("LB"), -w, seconds);
+  startMotor(findMotor("RF"),  w, seconds);
+  startMotor(findMotor("RB"),  w, seconds);
 }
 
 // ---------------- Automatic test sequence (blocking) ----------------
@@ -284,13 +433,18 @@ void handleCommand(char *cmd) {
     return;
   }
 
+  if (strcmp(cmd, "IR") == 0) {
+    printIRStatus();
+    return;
+  }
+
   char *name = strtok(cmd, "_");
   char *tok1 = strtok(NULL, "_");
   char *tok2 = strtok(NULL, "_");
   char *tok3 = strtok(NULL, "_");   // only used by STRAFE (optional seconds)
 
   if (!name || !tok1) {
-    Serial.println(F("Bad command. Use MOTOR_SPEED_SECONDS or STRAFE_SPEED_ANGLE"));
+    Serial.println(F("Bad command. Use MOTOR_SPEED_SECONDS, STRAFE_SPEED_ANGLE, or ROTATE_SPEED_DEGREES"));
     return;
   }
 
@@ -304,6 +458,19 @@ void handleCommand(char *cmd) {
     float angleDeg = atof(tok2);
     float seconds  = tok3 ? atof(tok3) : 0;   // 0 = until STOP
     strafe(speedPct, angleDeg, seconds);
+    return;
+  }
+
+  // ---- ROTATE_<speed>_<degrees>[_<seconds>] ----
+  if (strcmp(name, "ROTATE") == 0) {
+    if (!tok2) {
+      Serial.println(F("Bad command. Use ROTATE_SPEED_DEGREES[_SECONDS], e.g. ROTATE_60_90"));
+      return;
+    }
+    float speedPct = atof(tok1);
+    float degrees  = atof(tok2);
+    float seconds  = tok3 ? atof(tok3) : 0;   // 0 = estimate from degrees
+    rotate(speedPct, degrees, seconds);
     return;
   }
 
@@ -328,7 +495,7 @@ void handleCommand(char *cmd) {
 
   int idx = findMotor(name);
   if (idx < 0) {
-    Serial.println(F("Unknown motor. Use LF, RF, LB, RB, ALL, or STRAFE"));
+    Serial.println(F("Unknown motor. Use LF, RF, LB, RB, ALL, STRAFE, or ROTATE"));
     return;
   }
   startMotor(idx, speedPct, seconds);
@@ -359,10 +526,12 @@ void readSerialCommands() {
 void setup() {
   Serial.begin(115200);
   initSteppers();   // keeps stepper outputs disabled
-  Serial.println(F("Ready. Commands: MOTOR_SPEED_SECONDS (LF_100_10), STRAFE_SPEED_ANGLE (STRAFE_50_90), STOP, TEST"));
+  initIRSensors();
+  Serial.println(F("Ready. Commands: MOTOR_SPEED_SECONDS (LF_100_10), STRAFE_SPEED_ANGLE (STRAFE_50_90), ROTATE_SPEED_DEGREES (ROTATE_60_90), STOP, TEST, IR"));
 }
 
 void loop() {
   readSerialCommands();
+  checkIRSensors();
   updateMotorTimers();
 }
