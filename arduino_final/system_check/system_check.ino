@@ -30,10 +30,15 @@
     TEST    run the full automatic motor test sequence
     IR      print the current IR sensor readings once
 
-  IR SAFETY: if either IR sensor reads WHITE, all motors are stopped. While a sensor
-  still reads white, any motor command is cancelled again on the next loop pass.
-  (The blocking TEST sequence is not interrupted by the IR check.)
-  IR sensors: Sensor 1 -> A0 (analog), A1 (digital); Sensor 2 -> A2 (analog), A3 (digital).
+  PERIMETER AVOIDANCE: the floor is black with a white perimeter. The IR sensors are on
+  the front of the robot: Sensor 1 = FRONT LEFT (A0/A1), Sensor 2 = FRONT RIGHT (A2/A3).
+  If a sensor reads WHITE while the robot is moving, it retreats briefly and then stops:
+    - while a STRAFE is active: reverses the travel heading (heading + 180 deg)
+    - otherwise: both sensors white -> back up (270), right only -> move left (180),
+      left only -> move right (0)
+  Tune ESCAPE_SPEED_PCT and ESCAPE_SECONDS below. If the robot is still on white after
+  a retreat it retries (up to MAX_ESCAPE_TRIES), then stops. Any new serial command
+  cancels a retreat in progress. (The blocking TEST sequence is not interrupted.)
   Calibrate whiteValue/blackValue per sensor in irSensors[] below.
 
   Commands are non-blocking: each motor stops on its own timer.
@@ -111,6 +116,11 @@ bool motorActive[NUM_MOTORS]         = {false, false, false, false};
 bool motorTimed[NUM_MOTORS]          = {false, false, false, false};  // false = run until STOP
 unsigned long motorEndMs[NUM_MOTORS] = {0, 0, 0, 0};
 
+// Heading (deg, +CCW from east) of the active STRAFE, used to reverse out of the perimeter.
+// headingValid is false for anything that isn't a plain strafe (single motors, rotate, stop).
+float strafeHeadingDeg = 0;
+bool headingValid = false;
+
 // ---------------- Stepper helpers (not used in the test sequence) ----------------
 void initSteppers() {
   stepperL.setEnablePin(L_STEP_EN);
@@ -185,6 +195,7 @@ void stopMotor(int idx) {
 
 void stopAllMotors() {
   for (int i = 0; i < NUM_MOTORS; i++) stopMotor(i);
+  headingValid = false;
 }
 
 // Call every loop(): stops any timed motor whose timer has expired
@@ -211,8 +222,8 @@ int findMotor(const char *name) {
 // ---------------- IR reflectance sensors ----------------
 IRSensor irSensors[] = {
   // name,      analog, digital, white, black   (CALIBRATE white/black per sensor)
-  { "Sensor 1", A0,     A1,      100,   800 },
-  { "Sensor 2", A2,     A3,      100,   800 }
+  { "Left",     A0,     A1,      100,   800 },   // front left
+  { "Right",    A2,     A3,      100,   800 }    // front right
 };
 
 const int NUM_IR_SENSORS = sizeof(irSensors) / sizeof(irSensors[0]);
@@ -268,23 +279,77 @@ void printIRStatus() {
   }
 }
 
-// Call every loop(): if either sensor reads WHITE, stop all motors
+// ---- Perimeter avoidance settings ----
+const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
+const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
+const float ESCAPE_SPEED_PCT = 30.0f;  // retreat speed
+const float ESCAPE_SECONDS = 0.3f;     // retreat duration (tune so it clears the white line)
+const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
+
+bool escaping = false;
+unsigned long escapeEndMs = 0;
+int escapeTries = 0;
+
+bool irIsWhite(int i) {
+  int raw = readIRAveraged(irSensors[i].analogPin);
+  return strcmp(classifyIR(irSensors[i], raw), "WHITE") == 0;
+}
+
+// Call every loop(): if a sensor sees the white perimeter while moving, retreat from it
 void checkIRSensors() {
-  int whiteIdx = -1;
-  for (int i = 0; i < NUM_IR_SENSORS; i++) {
-    int raw = readIRAveraged(irSensors[i].analogPin);
-    if (strcmp(classifyIR(irSensors[i], raw), "WHITE") == 0 && whiteIdx < 0) {
-      whiteIdx = i;
-    }
+  unsigned long now = millis();
+
+  // Let a retreat in progress finish before looking at the sensors again
+  if (escaping) {
+    if ((long)(now - escapeEndMs) < 0) return;
+    escaping = false;
   }
 
-  // Only act (and report) when something is actually running
-  if (whiteIdx >= 0 && anyMotorActive()) {
-    stopAllMotors();
-    Serial.print(F("IR STOP: "));
-    Serial.print(irSensors[whiteIdx].name);
-    Serial.println(F(" reads WHITE, all motors stopped"));
+  bool leftWhite = irIsWhite(IR_LEFT);
+  bool rightWhite = irIsWhite(IR_RIGHT);
+
+  if (!leftWhite && !rightWhite) {
+    escapeTries = 0;
+    return;
   }
+
+  // Standing still on white (and not mid-retry): nothing to do
+  if (!anyMotorActive() && escapeTries == 0) return;
+
+  // Retreated several times and still on white: give up and stop
+  if (escapeTries >= MAX_ESCAPE_TRIES) {
+    stopAllMotors();
+    escapeTries = 0;
+    Serial.println(F("IR: still on white after retreating, motors stopped"));
+    return;
+  }
+
+  float angle;
+  if (headingValid && escapeTries == 0) {
+    angle = strafeHeadingDeg + 180.0f;        // reverse the direction of travel
+    Serial.print(F("IR: white detected, reversing heading"));
+  } else if (leftWhite && rightWhite) {
+    angle = 270.0f;                            // both: back up
+    Serial.print(F("IR: both white, backing up"));
+  } else if (rightWhite) {
+    angle = 180.0f;                            // right: move left
+    Serial.print(F("IR: right white, moving left"));
+  } else {
+    angle = 0.0f;                              // left: move right
+    Serial.print(F("IR: left white, moving right"));
+  }
+
+  while (angle >= 360.0f) angle -= 360.0f;
+  while (angle < 0.0f) angle += 360.0f;
+  Serial.print(F(" -> "));
+  Serial.print(angle, 0);
+  Serial.println(F(" deg"));
+
+  headingValid = false;
+  escapeTries++;
+  escaping = true;
+  escapeEndMs = now + (unsigned long)(ESCAPE_SECONDS * 1000.0f);
+  driveAtAngle(ESCAPE_SPEED_PCT, angle, ESCAPE_SECONDS);
 }
 
 // ---------------- Mecanum strafe ----------------
@@ -303,7 +368,7 @@ void checkIRSensors() {
   Wheel values are scaled so the fastest wheel runs at speedPct.
   seconds <= 0 means run until STOP.
 */
-void strafe(float speedPct, float angleDeg, float seconds) {
+void driveAtAngle(float speedPct, float angleDeg, float seconds) {
   float rad = angleDeg * PI / 180.0f;
   float vx = cos(rad);
   float vy = sin(rad);
@@ -317,7 +382,7 @@ void strafe(float speedPct, float angleDeg, float seconds) {
   float maxMag = max(fabs(lf), fabs(rf));
   float scale = speedPct / maxMag;
 
-  Serial.print(F("STRAFE angle "));
+  Serial.print(F("DRIVE angle "));
   Serial.print(angleDeg, 1);
   Serial.print(F(" deg, speed "));
   Serial.print(speedPct, 0);
@@ -327,6 +392,13 @@ void strafe(float speedPct, float angleDeg, float seconds) {
   startMotor(findMotor("RF"), rf * scale, seconds);
   startMotor(findMotor("LB"), lb * scale, seconds);
   startMotor(findMotor("RB"), rb * scale, seconds);
+}
+
+// STRAFE command: drive at an angle and remember the heading for perimeter avoidance
+void strafe(float speedPct, float angleDeg, float seconds) {
+  strafeHeadingDeg = angleDeg;
+  headingValid = true;
+  driveAtAngle(speedPct, angleDeg, seconds);
 }
 
 // ---------------- Rotate in place ----------------
@@ -343,6 +415,7 @@ const float DEG_PER_SEC_AT_100 = 180.0f;
   seconds <= 0 -> estimate time from |degrees| and DEG_PER_SEC_AT_100.
 */
 void rotate(float speedPct, float degrees, float seconds) {
+  headingValid = false;
   speedPct = constrain(fabs(speedPct), 0.0f, 100.0f);
 
   if (degrees == 0 || speedPct == 0) {
@@ -422,6 +495,10 @@ void handleCommand(char *cmd) {
   // Uppercase
   for (char *p = cmd; *p; p++) *p = toupper(*p);
 
+  // Any new command cancels a perimeter retreat in progress
+  escaping = false;
+  escapeTries = 0;
+
   if (strcmp(cmd, "STOP") == 0) {
     stopAllMotors();
     Serial.println(F("All motors stopped"));
@@ -488,6 +565,7 @@ void handleCommand(char *cmd) {
     return;
   }
 
+  headingValid = false;   // single-motor commands have no strafe heading
   if (strcmp(name, "ALL") == 0) {
     for (int i = 0; i < NUM_MOTORS; i++) startMotor(i, speedPct, seconds);
     return;
