@@ -86,12 +86,13 @@ def main():
             # drive to the ball!
             else:
                 #input("drive to ball? Hit enter to execute")
+                print("driving toward ball")
                 cmd_to_send = BotCommand(kind="STRAFE", angle=90, speed=DEFAULT_SPEED_PERCENT)
 
         # if we don't have the ball and it's not in frame, look for it
         else:
             print("rotating to look for ball")
-            slow_rotate_command = BotCommand(kind="ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
+            slow_rotate_command = BotCommand(kind="ROTATE", angle= 30, speed=MIN_ROTATE_SPEED)
             cmd_to_send = slow_rotate_command
 
         # TODO - only allow sending to arduino if switched on
@@ -102,6 +103,7 @@ def main():
             break
 
     # send stop command as final message
+    print("sending stop command, program closed")
     cmd_to_send : BotCommand = BotCommand("STOP")
     send_command(ser=ser_connection, cmd=cmd_to_send)
 
