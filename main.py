@@ -13,7 +13,7 @@ from tam_topdown import calc_angle_from_screen_center
 import math
 
 
-DEFAULT_SPEED_PERCENT = 30
+DEFAULT_SPEED_PERCENT = 20
 
 MIN_ROTATE_SPEED = 15
 
@@ -71,12 +71,13 @@ def main():
             angle_from_bot = calc_angle_from_screen_center(ball_pos_px)
             deg_from_bot = math.degrees(angle_from_bot)
 
-            if deg_from_bot < -tolerance_plus_minus_deg:
+            if deg_from_bot < tolerance_plus_minus_deg:
                 #input("centering ball: hit enter to rotate left")
                 cmd_to_send = BotCommand("ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
             
 
             elif deg_from_bot > tolerance_plus_minus_deg:
+                #input("centering ball: hit enter to rotate right")
                 cmd_to_send = BotCommand("ROTATE", angle= -10, speed=MIN_ROTATE_SPEED)
 
             # drive to the ball!

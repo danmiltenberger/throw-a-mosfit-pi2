@@ -326,6 +326,7 @@ def calc_angle_from_screen_center(point: Point,
                                   camera_capture_x_px: int = 1280,
                                   focal_length_px: float = FOCAL_LENGTH_PX) -> float:
     center_x = camera_capture_x_px / 2.0
+    '''return radian angle from screen, positve is left of forward and negative is right of forward'''
     return -math.atan2(point.x - center_x, focal_length_px)
 
 
