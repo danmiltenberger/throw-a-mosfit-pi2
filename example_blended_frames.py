@@ -21,8 +21,6 @@ settings = get_settings(our_team_is_orange=False)
 our_team_is_yellow : bool = True
 our_goal_is_green_purple : bool = False
 
-overlap = int(input("enter overlap percentage as an int ie 80: "))
-
 while True:
     frame_l, frame_r = get_left_right_frames(camL, camR)
 
@@ -32,7 +30,7 @@ while True:
     frame_l = draw_camerastate_to_cam(frame_l, cs_left, settings)
     frame_r = draw_camerastate_to_cam(frame_r, cs_right, settings)
 
-    combined = overlap_frames(frame_l, frame_r, overlap)
+    combined = overlap_frames(frame_l, frame_r, 100)
 
     if show_frame_in_loop(combined) == False:
         break
