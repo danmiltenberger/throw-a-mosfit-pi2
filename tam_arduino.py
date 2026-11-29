@@ -10,6 +10,7 @@ Wire formats (newline-terminated, 115200 baud):
     STOP    STOP
     TEST    TEST
     IR      IR                                        (one reading; see monitor_ir)
+    ROTAB   ROTAB_<radius_in>_<degrees>[_<speed%>]    e.g. ROTAB_7_180 (+CCW around a point 7 in ahead)
 
 Run this file directly for an interactive prompt (type ? at any prompt for help).
 """
@@ -36,19 +37,23 @@ class BotCommand:
     """
     One command for the robot.
 
-    kind     : "MOTOR", "STRAFE", "ROTATE", "STOP", "TEST", or "IR"
+    kind     : "MOTOR", "STRAFE", "ROTATE", "ROTAB", "STOP", "TEST", or "IR"
     motor    : "LF", "RF", "LB", "RB" or "ALL" (MOTOR only)
     speed    : percent. MOTOR: -100..100 (negative = reverse). STRAFE/ROTATE: 0..100
     angle    : STRAFE: degrees +CCW from east (90 = forward).
                ROTATE: degrees, positive = CCW, negative = CW
     seconds  : run time. Required for MOTOR. Optional for STRAFE (omitted = until STOP)
                and ROTATE (omitted = firmware estimates time from degrees).
+               ROTAB has no seconds: the firmware computes the time from the angle.
+    radius   : ROTAB only. Inches from the robot's center straight ahead to the pivot point
+               (0 = spin in place). The angle field holds the degrees to sweep (+CCW, -CW).
     """
     kind: str
     motor: Optional[str] = None
     speed: float = 0.0
     angle: float = 0.0
     seconds: Optional[float] = None
+    radius: Optional[float] = None
 
     # ---- convenience constructors ----
     @classmethod
@@ -62,6 +67,11 @@ class BotCommand:
     @classmethod
     def rotate(cls, speed: float, degrees: float, seconds: Optional[float] = None) -> "BotCommand":
         return cls(kind="ROTATE", speed=speed, angle=degrees, seconds=seconds)
+
+    @classmethod
+    def rotab(cls, radius: float, degrees: float, speed: float = 50.0) -> "BotCommand":
+        """Arc around a point `radius` inches ahead of the robot, sweeping `degrees` (+CCW)."""
+        return cls(kind="ROTAB", radius=radius, angle=degrees, speed=speed)
 
     @classmethod
     def stop(cls) -> "BotCommand":
@@ -104,6 +114,14 @@ class BotCommand:
             if self.seconds is not None and self.seconds <= 0:
                 raise ValueError("seconds must be > 0 (or None to estimate from degrees)")
 
+        elif self.kind == "ROTAB":
+            if self.radius is None or self.radius < 0:
+                raise ValueError("ROTAB radius must be 0 or more (inches)")
+            if self.angle == 0:
+                raise ValueError("ROTAB degrees must be non-zero")
+            if not 0 < self.speed <= 100:
+                raise ValueError("ROTAB speed must be between 0 (exclusive) and 100")
+
         elif self.kind in ("STOP", "TEST", "IR"):
             pass
 
@@ -114,6 +132,8 @@ class BotCommand:
     def to_wire(self) -> str:
         """Return the command string WITHOUT the trailing newline."""
         if self.kind == "MOTOR":
+            if self.seconds is None:  # already rejected in __post_init__; narrows the type
+                raise ValueError("MOTOR requires seconds")
             return f"{self.motor}_{_fmt(self.speed)}_{_fmt(self.seconds)}"
 
         if self.kind in ("STRAFE", "ROTATE"):
@@ -122,10 +142,15 @@ class BotCommand:
                 parts.append(_fmt(self.seconds))
             return "_".join(parts)
 
-        return self.kind  # STOP / TEST
+        if self.kind == "ROTAB":
+            if self.radius is None:  # already rejected in __post_init__; narrows the type
+                raise ValueError("ROTAB requires a radius")
+            return f"ROTAB_{_fmt(self.radius)}_{_fmt(self.angle)}_{_fmt(self.speed)}"
+
+        return self.kind  # STOP / TEST / IR
 
 
-def open_bot_serial(port: str = "/dev/ttyACM0", baud: int = 115200, boot_wait: float = 2.0) -> serial.Serial:
+def open_bot_serial(port: str, baud: int = 115200, boot_wait: float = 2.0) -> serial.Serial:
     """
     Open the serial port. Opening it resets an Arduino Mega, so wait for it to boot
     and discard the startup banner.
@@ -177,13 +202,14 @@ Commands:
   5  test    Run the built-in automatic motor test sequence
   6  ir      Live IR sensor monitor:  L : ### B  R: ### W  (B/G/W = black/gray/white)
                Press Ctrl+C to stop monitoring
+  7  rotab   Arc around a point in front of the robot (radius in inches, +CCW)
   q  quit    Exit
 
 Type ? at any prompt to see help for that prompt.
 """
 
 
-def _ask_float(
+def _ask_number(
     prompt: str,
     help_text: str,
     min_val: Optional[float] = None,
@@ -192,7 +218,7 @@ def _ask_float(
     nonzero: bool = False,
     min_exclusive: bool = False,
 ) -> Optional[float]:
-    """Ask for a number, re-prompting until valid. '?' shows help; blank returns None if optional."""
+    """(Internal) Ask for a number, re-prompting until valid. '?' shows help; blank returns None if optional."""
     while True:
         raw = input(f"{prompt}{' (optional, Enter to skip)' if optional else ''}: ").strip()
 
@@ -218,6 +244,32 @@ def _ask_float(
             return value
 
 
+def _ask_float(
+    prompt: str,
+    help_text: str,
+    min_val: Optional[float] = None,
+    max_val: Optional[float] = None,
+    nonzero: bool = False,
+    min_exclusive: bool = False,
+) -> float:
+    """Ask for a required number. Always returns a float."""
+    value = _ask_number(prompt, help_text, min_val, max_val, False, nonzero, min_exclusive)
+    assert value is not None  # optional=False never returns None
+    return value
+
+
+def _ask_optional_float(
+    prompt: str,
+    help_text: str,
+    min_val: Optional[float] = None,
+    max_val: Optional[float] = None,
+    nonzero: bool = False,
+    min_exclusive: bool = False,
+) -> Optional[float]:
+    """Ask for an optional number. Blank input returns None."""
+    return _ask_number(prompt, help_text, min_val, max_val, True, nonzero, min_exclusive)
+
+
 def _ask_motor() -> str:
     while True:
         raw = input("Motor [LF/RF/LB/RB/ALL]: ").strip().upper()
@@ -237,7 +289,7 @@ def prompt_for_command() -> Optional[BotCommand]:
     """
     print(MENU_HELP)
     while True:
-        choice = input("Command [1-6, q, ?]: ").strip().lower()
+        choice = input("Command [1-7, q, ?]: ").strip().lower()
 
         if choice in ("?", "h", "help"):
             print(MENU_HELP)
@@ -266,10 +318,10 @@ def prompt_for_command() -> Optional[BotCommand]:
                 "Angle in degrees",
                 "Direction of travel, +CCW from the robot's east (right): "
                 "0 = right, 90 = forward, 180 = left, 270 = back. Any angle works, e.g. 45.")
-            seconds = _ask_float(
+            seconds = _ask_optional_float(
                 "Seconds",
                 "How long to strafe. Skip to keep going until you send STOP.",
-                0, None, optional=True, min_exclusive=True)
+                0, None, min_exclusive=True)
             return BotCommand.strafe(speed, angle, seconds)
 
         elif choice in ("3", "rotate"):
@@ -283,10 +335,10 @@ def prompt_for_command() -> Optional[BotCommand]:
                 "If you give seconds, only the sign is used; if you skip seconds, the "
                 "firmware estimates run time from the size of this number.",
                 nonzero=True)
-            seconds = _ask_float(
+            seconds = _ask_optional_float(
                 "Seconds",
                 "How long to spin. Skip to let the robot estimate the time from the degrees.",
-                0, None, optional=True, min_exclusive=True)
+                0, None, min_exclusive=True)
             return BotCommand.rotate(speed, degrees, seconds)
 
         elif choice in ("4", "stop"):
@@ -298,8 +350,25 @@ def prompt_for_command() -> Optional[BotCommand]:
         elif choice in ("6", "ir"):
             return BotCommand.ir()
 
+        elif choice in ("7", "rotab"):
+            radius = _ask_float(
+                "Radius in inches (0 or more)",
+                "Distance from the center of the wheel X straight ahead to the point the robot "
+                "circles. 0 spins in place.",
+                0, None)
+            degrees = _ask_float(
+                "Degrees to sweep (+CCW, -CW)",
+                "How far around the point to travel. Positive = counterclockwise, "
+                "negative = clockwise. The firmware works out the run time.",
+                nonzero=True)
+            speed = _ask_optional_float(
+                "Speed % (Enter for 50)",
+                "Duty of the fastest wheel, greater than 0 up to 100. Skipping uses 50.",
+                0, 100, min_exclusive=True)
+            return BotCommand.rotab(radius, degrees, 50.0 if speed is None else speed)
+
         else:
-            print("  Unrecognized choice. Enter 1-6, q to quit, or ? for help.")
+            print("  Unrecognized choice. Enter 1-7, q to quit, or ? for help.")
 
 
 # ---------------------------------------------------------------------------

@@ -26,6 +26,15 @@
         e.g.  ROTATE_60_90        turn about 90 deg CCW at 60% (estimated time)
               ROTATE_80_-180_2    spin CW at 80% for 2 s
 
+    ROTAB_<RADIUS_IN>_<DEGREES>[_<SPEED%>]   rotate about a point in front of the robot
+        The robot follows an arc of the given radius (inches, measured from the center
+        of the mecanum X straight ahead to the pivot point) while turning DEGREES
+        (positive = CCW, negative = CW). Radius 0 = spin in place.
+        SPEED % is the duty of the fastest wheel (default 50). Run time is estimated from
+        DEGREES using DEG_PER_SEC_AT_100 and ROBOT_K_IN below (open loop).
+        e.g.  ROTAB_7_180      swing 180 deg CCW around a point 7 in ahead
+              ROTAB_7_-90_80   90 deg CW around the same point at 80%
+
     STOP    brake all motors immediately
     TEST    run the full automatic motor test sequence
     IR      print the current IR sensor readings once
@@ -282,7 +291,7 @@ void printIRStatus() {
 // ---- Perimeter avoidance settings ----
 const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
 const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
-const float ESCAPE_SPEED_PCT = 20.0f;  // retreat speed
+const float ESCAPE_SPEED_PCT = 60.0f;  // retreat speed
 const float ESCAPE_SECONDS = 0.6f;     // retreat duration (tune so it clears the white line)
 const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
 
@@ -445,6 +454,60 @@ void rotate(float speedPct, float degrees, float seconds) {
   startMotor(findMotor("RB"),  w, seconds);
 }
 
+// ---------------- Rotate about a point in front of the robot ----------------
+// CALIBRATE/MEASURE: lx + ly in inches, where lx = half the distance between left and
+// right wheel centers and ly = half the distance between front and back wheel axles.
+const float ROBOT_K_IN = 6.0f;
+const float ROTAB_DEFAULT_SPEED_PCT = 50.0f;
+
+/*
+  Orbit a pivot point P that is radiusIn ahead of the robot center (robot frame:
+  x right, y forward, P = (0, R)). Turning at angular rate w (CCW positive) about P
+  moves the robot center at v = (w*R, 0), i.e. sideways, while it rotates. With the
+  mecanum inverse kinematics (k = ROBOT_K_IN):
+
+    LF = vy + vx - k*w  =  w*(R - k)        RF = vy - vx + k*w  = -w*(R - k)
+    LB = vy - vx - k*w  = -w*(R + k)        RB = vy + vx + k*w  =  w*(R + k)
+
+  Wheel values are scaled so the fastest wheel (LB/RB) runs at speedPct.
+  R = 0 reduces to ROTATE (spin in place). Time = angle / w, where w comes from
+  DEG_PER_SEC_AT_100 (the in-place spin rate) scaled by k / (R + k).
+*/
+void rotab(float radiusIn, float degrees, float speedPct) {
+  headingValid = false;
+  speedPct = constrain(fabs(speedPct), 0.0f, 100.0f);
+
+  if (degrees == 0 || speedPct == 0 || radiusIn < 0) {
+    Serial.println(F("ROTAB needs radius >= 0, non-zero degrees, and speed > 0"));
+    return;
+  }
+
+  float dir = (degrees > 0) ? 1.0f : -1.0f;   // +1 = CCW, -1 = CW
+  float k = ROBOT_K_IN;
+  float denom = radiusIn + k;
+  float front = (radiusIn - k) / denom;       // LF/RF magnitude relative to LB/RB
+
+  float degPerSec = DEG_PER_SEC_AT_100 * (speedPct / 100.0f) * k / denom;
+  float seconds = fabs(degrees) / degPerSec;
+
+  Serial.print(F("ROTAB "));
+  Serial.print(dir > 0 ? F("CCW") : F("CW"));
+  Serial.print(F(" "));
+  Serial.print(fabs(degrees), 0);
+  Serial.print(F(" deg about point "));
+  Serial.print(radiusIn, 1);
+  Serial.print(F(" in ahead, "));
+  Serial.print(speedPct, 0);
+  Serial.print(F("%, ~"));
+  Serial.print(seconds, 2);
+  Serial.println(F(" s"));
+
+  startMotor(findMotor("LF"),  dir * front * speedPct, seconds);
+  startMotor(findMotor("RF"), -dir * front * speedPct, seconds);
+  startMotor(findMotor("LB"), -dir * speedPct, seconds);
+  startMotor(findMotor("RB"),  dir * speedPct, seconds);
+}
+
 // ---------------- Automatic test sequence (blocking) ----------------
 void testMotor(Motor &m, const char *name, int speed = 150, int ms = 1000) {
   Serial.print(F("Motor "));
@@ -552,6 +615,19 @@ void handleCommand(char *cmd) {
     return;
   }
 
+  // ---- ROTAB_<radius_in>_<degrees>[_<speed>] ----
+  if (strcmp(name, "ROTAB") == 0) {
+    if (!tok2) {
+      Serial.println(F("Bad command. Use ROTAB_RADIUS_DEGREES[_SPEED], e.g. ROTAB_7_180"));
+      return;
+    }
+    float radiusIn = atof(tok1);
+    float degrees  = atof(tok2);
+    float speedPct = tok3 ? atof(tok3) : ROTAB_DEFAULT_SPEED_PCT;
+    rotab(radiusIn, degrees, speedPct);
+    return;
+  }
+
   // ---- <MOTOR>_<speed>_<seconds> ----
   if (!tok2) {
     Serial.println(F("Bad command. Use MOTOR_SPEED_SECONDS, e.g. LF_100_10"));
@@ -574,7 +650,7 @@ void handleCommand(char *cmd) {
 
   int idx = findMotor(name);
   if (idx < 0) {
-    Serial.println(F("Unknown motor. Use LF, RF, LB, RB, ALL, STRAFE, or ROTATE"));
+    Serial.println(F("Unknown motor. Use LF, RF, LB, RB, ALL, STRAFE, ROTATE, or ROTAB"));
     return;
   }
   startMotor(idx, speedPct, seconds);
@@ -606,7 +682,7 @@ void setup() {
   Serial.begin(115200);
   initSteppers();   // keeps stepper outputs disabled
   initIRSensors();
-  Serial.println(F("Ready. Commands: MOTOR_SPEED_SECONDS (LF_100_10), STRAFE_SPEED_ANGLE (STRAFE_50_90), ROTATE_SPEED_DEGREES (ROTATE_60_90), STOP, TEST, IR"));
+  Serial.println(F("Ready. Commands: MOTOR_SPEED_SECONDS (LF_100_10), STRAFE_SPEED_ANGLE (STRAFE_50_90), ROTATE_SPEED_DEGREES (ROTATE_60_90), ROTAB_RADIUS_DEGREES (ROTAB_7_180), STOP, TEST, IR"));
 }
 
 void loop() {
