@@ -64,12 +64,32 @@ def close_sonar():
         _h = None
 
 
+def is_ball_ours() -> bool:
+    '''read the sonar distance and if it is less than 5'', assume we have the ball within the bot'''
+
+    dis = read_sonar_in()
+
+    if dis is None:
+        return False
+
+    if dis > 5:
+        return False
+    else:
+        return True
+
+
 if __name__ == "__main__":
     print("Reading HC-SR04 (Ctrl+C to stop)")
     try:
         while True:
-            dist = read_sonar_in()
-            print("Distance: {:6.1f} in".format(dist) if dist is not None else "Distance: no echo")
+
+            result = is_ball_ours()
+            if result is True:
+                print("ball is ours")
+            else:
+                print("no ball")
+            # dist = read_sonar_in()
+            # print("Distance: {:6.1f} in".format(dist) if dist is not None else "Distance: no echo")
             time.sleep(0.1)
     except KeyboardInterrupt:
         print("\nStopped.")

@@ -125,7 +125,7 @@ class BotCommand:
         return self.kind  # STOP / TEST
 
 
-def open_bot_serial(port: str, baud: int = 115200, boot_wait: float = 2.0) -> serial.Serial:
+def open_bot_serial(port: str = "/dev/ttyACM0", baud: int = 115200, boot_wait: float = 2.0) -> serial.Serial:
     """
     Open the serial port. Opening it resets an Arduino Mega, so wait for it to boot
     and discard the startup banner.
