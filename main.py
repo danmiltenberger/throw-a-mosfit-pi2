@@ -81,7 +81,7 @@ def main():
 
             # drive to the ball!
             else:
-                input("drive to ball? Hit enter to execute")
+                #input("drive to ball? Hit enter to execute")
                 cmd_to_send = BotCommand(kind="STRAFE", angle=90, speed=DEFAULT_SPEED_PERCENT)
 
         # if we don't have the ball and it's not in frame, look for it
