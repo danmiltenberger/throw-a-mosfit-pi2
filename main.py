@@ -19,13 +19,13 @@ def main():
     # one time setup
     ser_connection = open_bot_serial()
     cam_left, cam_right = setup_left_right_cams()
-    setup_switches()
+    #setup_switches()
     match_settings = get_settings(our_team_is_orange=False)     # TODO tie this to switch
     search_dict = load_search_dict_from_csv()
 
     
     while True:
-        switch_status_dict = get_switches_status_dict()
+        #switch_status_dict = get_switches_status_dict()
 
         frame_left, frame_right = get_left_right_frames(cam_left, cam_right)
 
