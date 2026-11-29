@@ -65,19 +65,20 @@ def main():
             # stop rotation or whatever and focus on the ball
             cmd_to_send : BotCommand = BotCommand("STOP")
 
-            tolerance_plus_minus_deg = 10
+            
 
             # try and center the ball in the frame
             angle_from_bot = calc_angle_from_screen_center(ball_pos_px)
-            deg_from_bot = math.degrees(angle_from_bot)
+            degrees_from_center = math.degrees(angle_from_bot)
 
-            if deg_from_bot < tolerance_plus_minus_deg:
+            # if the degree is like 20 (very far left on screen)
+            if degrees_from_center >  5:
                 #input("centering ball: hit enter to rotate left")
                 print("centering ball: rotating left")
                 cmd_to_send = BotCommand("ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
             
-
-            elif deg_from_bot > tolerance_plus_minus_deg:
+            # if the degree is like -20 (very far right on screen)
+            elif degrees_from_center < -5:
                 #input("centering ball: hit enter to rotate right")
                 print("centering ball: rotating right")
                 cmd_to_send = BotCommand("ROTATE", angle= -10, speed=MIN_ROTATE_SPEED)
