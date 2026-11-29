@@ -84,6 +84,10 @@ def main():
         if show_frame_in_loop(frame_cs) == False:
             break
 
+    # send stop command as final message
+    cmd_to_send : BotCommand = BotCommand("STOP")
+    send_command(ser=ser_connection, cmd=cmd_to_send)
+
         
             
 
