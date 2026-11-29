@@ -91,7 +91,7 @@ def main():
         # if we don't have the ball and it's not in frame, look for it
         else:
             print("rotating to look for ball")
-            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=MIN_ROTATE_SPEED)
+            slow_rotate_command = BotCommand(kind="ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
             cmd_to_send = slow_rotate_command
 
         # TODO - only allow sending to arduino if switched on
