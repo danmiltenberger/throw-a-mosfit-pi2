@@ -53,6 +53,11 @@ def main():
         # if the ball is in either camera frame, center our bot to the ball
         elif (dual_cs.left.ball_in_frame) or (dual_cs.right.ball_in_frame):
 
+            # stop rotation or whatever and focus on the ball
+            cmd_to_send : BotCommand = BotCommand("STOP")
+
+
+
             if dual_cs.left.ball_in_frame:
                 ball_pos_px = dual_cs.left.ball_pos_px
             else:
@@ -69,7 +74,7 @@ def main():
         # if we don't have the ball and it's not in frame, look for it
         else:
             print("rotating to look for ball")
-            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=20)
+            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=15)
             cmd_to_send = slow_rotate_command
 
         # TODO - only allow sending to arduino if switched on
