@@ -8,7 +8,7 @@ from tam_hsv import load_search_dict_from_csv
 from tam_arduino import BotCommand, send_command
 from tam_constants import SCREEN_CENTER_X
 from tam_draw import draw_dualcamerastate_to_cam
-from tam_frame import show_frame
+from tam_frame import show_frame_in_loop
 
 
 DEFAULT_SPEED_PERCENT = 30
@@ -17,10 +17,17 @@ DEFAULT_SPEED_PERCENT = 30
 def main():
 
     # one time setup
+    print("setting up serial connection")
     ser_connection = open_bot_serial()
+
+    print("setting up cameras")
     cam_left, cam_right = setup_left_right_cams()
     #setup_switches()
+
+    print("setting up match vars")
     match_settings = get_settings(our_team_is_orange=False)     # TODO tie this to switch
+
+    print("setting up hsv search dictionary")
     search_dict = load_search_dict_from_csv()
 
     
@@ -62,12 +69,16 @@ def main():
         # if we don't have the ball and it's not in frame, look for it
         else:
             print("rotating to look for ball")
-            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=10)
+            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=20)
             cmd_to_send = slow_rotate_command
 
         # TODO - only allow sending to arduino if switched on
 
         send_command(ser=ser_connection, cmd=cmd_to_send)
+
+        if show_frame_in_loop(frame_cs) == False:
+            break
+
         
             
 
