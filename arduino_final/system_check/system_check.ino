@@ -31,7 +31,7 @@
     IR      print the current IR sensor readings once
 
   PERIMETER AVOIDANCE: the floor is black with a white perimeter. The IR sensors are on
-  the front of the robot: Sensor 1 = FRONT LEFT (A0/A1), Sensor 2 = FRONT RIGHT (A2/A3).
+  the front of the robot: Left = FRONT LEFT (A0 analog, A1 digital), Right = FRONT RIGHT (A2 analog, A3 digital).
   If a sensor reads WHITE while the robot is moving, it retreats briefly and then stops:
     - while a STRAFE is active: reverses the travel heading (heading + 180 deg)
     - otherwise: both sensors white -> back up (270), right only -> move left (180),
@@ -282,7 +282,7 @@ void printIRStatus() {
 // ---- Perimeter avoidance settings ----
 const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
 const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
-const float ESCAPE_SPEED_PCT = 60.0f;  // retreat speed
+const float ESCAPE_SPEED_PCT = 20.0f;  // retreat speed
 const float ESCAPE_SECONDS = 0.6f;     // retreat duration (tune so it clears the white line)
 const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
 

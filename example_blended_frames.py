@@ -3,6 +3,7 @@ from tam_binocular import setup_left_right_cams, get_left_right_frames
 from tam_hsv import load_search_dict_from_csv
 from tam_vision import get_camerastate
 from tam_draw import draw_camerastate_to_cam
+from tam_classes import get_settings
 
 
 # one time setup
@@ -12,6 +13,7 @@ camL, camR = setup_left_right_cams()
 
 # values to look for
 search_dict = load_search_dict_from_csv()
+settings = get_settings(our_team_is_orange=False)
 
 
 
@@ -27,8 +29,8 @@ while True:
     cs_left = get_camerastate(frame_l, search_dict)
     cs_right = get_camerastate(frame_r, search_dict)
 
-    frame_l = draw_camerastate_to_cam(frame_l, cs_left)
-    frame_r = draw_camerastate_to_cam(frame_r, cs_right)
+    frame_l = draw_camerastate_to_cam(frame_l, cs_left, settings)
+    frame_r = draw_camerastate_to_cam(frame_r, cs_right, settings)
 
     combined = overlap_frames(frame_l, frame_r, overlap)
 
