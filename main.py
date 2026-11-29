@@ -9,9 +9,13 @@ from tam_arduino import BotCommand, send_command
 from tam_constants import SCREEN_CENTER_X
 from tam_draw import draw_dualcamerastate_to_cam
 from tam_frame import show_frame_in_loop
+from tam_topdown import calc_angle_from_screen_center
+import math
 
 
 DEFAULT_SPEED_PERCENT = 30
+
+MIN_ROTATE_SPEED = 15
 
 
 def main():
@@ -53,28 +57,37 @@ def main():
         # if the ball is in either camera frame, center our bot to the ball
         elif (dual_cs.left.ball_in_frame) or (dual_cs.right.ball_in_frame):
 
-            # stop rotation or whatever and focus on the ball
-            cmd_to_send : BotCommand = BotCommand("STOP")
-
-
-
             if dual_cs.left.ball_in_frame:
                 ball_pos_px = dual_cs.left.ball_pos_px
             else:
                 ball_pos_px = dual_cs.right.ball_pos_px
 
-            max_pixels_from_center = 50
-            screen_center = SCREEN_CENTER_X
+            # stop rotation or whatever and focus on the ball
+            cmd_to_send : BotCommand = BotCommand("STOP")
 
-            print("found ball!")
-            break
+            tolerance_plus_minus_deg = 10
 
-  
+            # try and center the ball in the frame
+            angle_from_bot = calc_angle_from_screen_center(ball_pos_px)
+            deg_from_bot = math.degrees(angle_from_bot)
+
+            if deg_from_bot < -tolerance_plus_minus_deg:
+                #input("centering ball: hit enter to rotate left")
+                cmd_to_send = BotCommand("ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
+            
+
+            elif deg_from_bot > tolerance_plus_minus_deg:
+                cmd_to_send = BotCommand("ROTATE", angle= -10, speed=MIN_ROTATE_SPEED)
+
+            # drive to the ball!
+            else:
+                input("drive to ball? Hit enter to execute")
+                cmd_to_send = BotCommand(kind="STRAFE", angle=90, speed=DEFAULT_SPEED_PERCENT)
 
         # if we don't have the ball and it's not in frame, look for it
         else:
             print("rotating to look for ball")
-            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=15)
+            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=MIN_ROTATE_SPEED)
             cmd_to_send = slow_rotate_command
 
         # TODO - only allow sending to arduino if switched on
