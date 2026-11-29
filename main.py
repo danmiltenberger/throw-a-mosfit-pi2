@@ -40,6 +40,7 @@ def main():
         if is_ball_ours():
 
             # look for the opponent goal!
+            print("ball is ours!")
             break
 
         # if the ball is in either camera frame, center our bot to the ball
@@ -53,17 +54,19 @@ def main():
             max_pixels_from_center = 50
             screen_center = SCREEN_CENTER_X
 
+            print("found ball!")
+            break
+
   
 
         # if we don't have the ball and it's not in frame, look for it
         else:
-
-            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=30)
+            print("rotating to look for ball")
+            slow_rotate_command = BotCommand(kind="ROTATE", angle= 360, speed=10)
             cmd_to_send = slow_rotate_command
 
         # TODO - only allow sending to arduino if switched on
-        show_frame(frame_cs)
-        input(f"press enter to send command of kind: {cmd_to_send.kind}")
+
         send_command(ser=ser_connection, cmd=cmd_to_send)
         
             
