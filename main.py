@@ -15,7 +15,7 @@ import math
 
 DEFAULT_SPEED_PERCENT = 20
 
-MIN_ROTATE_SPEED = 15
+MIN_ROTATE_SPEED = 20
 
 
 def main():
@@ -73,11 +73,13 @@ def main():
 
             if deg_from_bot < tolerance_plus_minus_deg:
                 #input("centering ball: hit enter to rotate left")
+                print("centering ball: rotating left")
                 cmd_to_send = BotCommand("ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
             
 
             elif deg_from_bot > tolerance_plus_minus_deg:
                 #input("centering ball: hit enter to rotate right")
+                print("centering ball: rotating right")
                 cmd_to_send = BotCommand("ROTATE", angle= -10, speed=MIN_ROTATE_SPEED)
 
             # drive to the ball!
