@@ -1,7 +1,7 @@
 from tam_arduino import send_command, open_bot_serial
 from tam_binocular import setup_left_right_cams, get_left_right_frames
 #from tam_switches import setup_switches, get_switches_status_dict
-from tam_sonar import is_ball_ours
+from tam_sonar import is_ball_ours, read_sonar_in
 from tam_vision import get_dual_camerastate
 from tam_classes import get_settings
 from tam_hsv import load_search_dict_from_csv
@@ -48,6 +48,12 @@ def main():
         cmd_to_send : BotCommand = BotCommand("STOP")
 
         # our bot is blind to the ball below the cameras, so sonar checks if we have the ball
+        dis_in = read_sonar_in()
+        if dis_in is None:
+            dis_in = "None"
+        else:
+            dis_in = round(dis_in,1)
+            
         if is_ball_ours():
 
             # look for the opponent goal!
@@ -74,13 +80,13 @@ def main():
             # if the degree is like 20 (very far left on screen)
             if degrees_from_center >  5:
                 #input("centering ball: hit enter to rotate left")
-                print("centering ball: rotating left")
+                print(f"centering ball: rotating left, sonar dis: {dis_in}")
                 cmd_to_send = BotCommand("ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
             
             # if the degree is like -20 (very far right on screen)
             elif degrees_from_center < -5:
                 #input("centering ball: hit enter to rotate right")
-                print("centering ball: rotating right")
+                print(f"centering ball: rotating right, sonar dis: {dis_in}")
                 cmd_to_send = BotCommand("ROTATE", angle= -10, speed=MIN_ROTATE_SPEED)
 
             # drive to the ball!
