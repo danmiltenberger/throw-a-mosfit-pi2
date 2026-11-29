@@ -2,7 +2,7 @@ from tam_frame import show_frame_in_loop, overlap_frames, flip_rightside_up, sho
 from tam_binocular import setup_left_right_cams, get_left_right_frames
 from tam_vision import get_dual_camerastate
 from tam_hsv import load_search_dict_from_csv
-from tam_classes import get_settings
+from tam_classes import get_settings, Point
 from tam_draw import draw_dualcamerastate_to_cam, add_text_left_of_point, get_midpoint
 import numpy as np
 import cv2
@@ -20,9 +20,9 @@ print("left_x_px", "right_x_px", "dis_in", "bearing_deg", sep="\t")
 RUN_LIVE : bool = True
 
 
-search_list = [BALL_RED, HAT_FUCHSIA, HAT_GREEN, HAT_BLUE]
+search_list = [BALL_RED]
 
-def example_rangefinding():
+def example_rangefinding_ball():
     frame_left, frame_right = get_left_right_frames(camL,camR)
 
     frame_right_fixed = frame_right
@@ -46,7 +46,7 @@ def example_rangefinding():
 
 
 while True:
-    frame = example_rangefinding()
+    frame = example_rangefinding_ball()
     if show_frame_in_loop(frame) == False:
         break
 

@@ -171,5 +171,17 @@ class FieldState:
     ball_is_theirs : bool = False
 
 
+def get_bool(info_str: str) -> bool:
+    """Prompt the user until they enter a valid boolean value."""
+    true_values = {"true", "t", "yes", "y", "1"}
+    false_values = {"false", "f", "no", "n", "0"}
 
+    while True:
+        response = input(info_str).strip().lower()
 
+        if response in true_values:
+            return True
+        if response in false_values:
+            return False
+
+        print("Invalid input. Please enter true/false, yes/no, t/f, y/n, or 1/0.")

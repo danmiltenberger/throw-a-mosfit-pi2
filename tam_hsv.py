@@ -39,6 +39,7 @@ def main():
 
 
 def update_hsv(object_name : str, image_path: str, csv_name: str):
+    '''update the hsv value for the object name from the path, then save to hsv_bounds folder'''
 
 
     print(f"TUNE VALUES FOR {object_name}")
