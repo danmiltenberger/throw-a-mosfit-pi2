@@ -53,7 +53,7 @@ def main():
             dis_in = "None"
         else:
             dis_in = round(dis_in,1)
-            
+
         if is_ball_ours():
 
             # look for the opponent goal!
@@ -92,12 +92,12 @@ def main():
             # drive to the ball!
             else:
                 #input("drive to ball? Hit enter to execute")
-                print("driving toward ball")
+                print(f"driving toward ball, sonar dis: {dis_in}")
                 cmd_to_send = BotCommand(kind="STRAFE", angle=90, speed=DEFAULT_SPEED_PERCENT)
 
         # if we don't have the ball and it's not in frame, look for it
         else:
-            print("rotating to look for ball")
+            print(f"rotating to look for ball, sonar dis: {dis_in}")
             slow_rotate_command = BotCommand(kind="ROTATE", angle= 30, speed=MIN_ROTATE_SPEED)
             cmd_to_send = slow_rotate_command
 
