@@ -457,7 +457,7 @@ void rotate(float speedPct, float degrees, float seconds) {
 // ---------------- Rotate about a point in front of the robot ----------------
 // CALIBRATE/MEASURE: lx + ly in inches, where lx = half the distance between left and
 // right wheel centers and ly = half the distance between front and back wheel axles.
-const float ROBOT_K_IN = 6.0f;
+const float ROBOT_K_IN = 9.0f;
 const float ROTAB_DEFAULT_SPEED_PCT = 50.0f;
 
 /*
