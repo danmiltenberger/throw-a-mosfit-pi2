@@ -291,8 +291,8 @@ void printIRStatus() {
 // ---- Perimeter avoidance settings ----
 const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
 const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
-const float ESCAPE_SPEED_PCT = 60.0f;  // retreat speed
-const float ESCAPE_SECONDS = 0.6f;     // retreat duration (tune so it clears the white line)
+const float ESCAPE_SPEED_PCT = 20.0f;  // retreat speed
+const float ESCAPE_SECONDS = 0.3f;     // retreat duration (tune so it clears the white line)
 const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
 
 bool escaping = false;
