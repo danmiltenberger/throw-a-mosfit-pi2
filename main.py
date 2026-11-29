@@ -1,6 +1,6 @@
 from tam_arduino import send_command, open_bot_serial
 from tam_binocular import setup_left_right_cams, get_left_right_frames
-from tam_switches import setup_switches, get_switches_status_dict
+#from tam_switches import setup_switches, get_switches_status_dict
 from tam_sonar import is_ball_ours
 from tam_vision import get_dual_camerastate
 from tam_classes import get_settings
