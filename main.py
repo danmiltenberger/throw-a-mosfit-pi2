@@ -19,6 +19,15 @@ DEFAULT_SPEED_PERCENT = 20
 MIN_ROTATE_SPEED = 20
 
 
+def print_and_lcd(lines : list[str]):
+    for line in lines:
+        print(line)
+
+    write_lcd_lines(lines)
+
+
+
+
 def main():
 
     # one time setup
@@ -80,12 +89,9 @@ def main():
     
     while True:
 
-        lines = ["MATCH BEGAN"]
-        write_lcd_lines(lines=lines)
+        status = "STATUS: UNDECIDED"
+        sonar_dis = "SONAR IN: NA"
 
-
-
-        
         if get_switch_status(TOGGLE_SEND_COMMANDS) == False:
             break
 
@@ -105,11 +111,13 @@ def main():
             dis_in = "None"
         else:
             dis_in = round(dis_in,1)
+            sonar_dis = str(dis_in)
 
         if is_ball_ours():
 
             # look for the opponent goal!
             print("ball is ours!")
+            status = "STATUS: LOOK FOR GOAL"
             break
 
         # if the ball is in either camera frame, center our bot to the ball
@@ -133,23 +141,27 @@ def main():
             if degrees_from_center >  5:
                 #input("centering ball: hit enter to rotate left")
                 print(f"centering ball: rotating left, sonar dis: {dis_in}")
+                status = "STATUS: BALL LEFT"
                 cmd_to_send = BotCommand("ROTATE", angle= 10, speed=MIN_ROTATE_SPEED)
             
             # if the degree is like -20 (very far right on screen)
             elif degrees_from_center < -5:
                 #input("centering ball: hit enter to rotate right")
                 print(f"centering ball: rotating right, sonar dis: {dis_in}")
+                status = "STATUS: BALL RIGHT"
                 cmd_to_send = BotCommand("ROTATE", angle= -10, speed=MIN_ROTATE_SPEED)
 
             # drive to the ball!
             else:
                 #input("drive to ball? Hit enter to execute")
                 print(f"driving toward ball, sonar dis: {dis_in}")
+                status = "STATUS: CHASE BALL"
                 cmd_to_send = BotCommand(kind="STRAFE", angle=90, speed=DEFAULT_SPEED_PERCENT)
 
         # if we don't have the ball and it's not in frame, look for it
         else:
             print(f"rotating to look for ball, sonar dis: {dis_in}")
+            status = "STATUS: LOOK FOR BALL"
             slow_rotate_command = BotCommand(kind="ROTATE", angle= 30, speed=MIN_ROTATE_SPEED)
             cmd_to_send = slow_rotate_command
 
@@ -157,12 +169,20 @@ def main():
 
         send_command(ser=ser_connection, cmd=cmd_to_send)
 
+
+        lines = [
+            "MATCH BEGAN",
+            status,
+            sonar_dis
+            ]
+        write_lcd_lines(lines=lines)
+
         if show_frame_in_loop(frame_cs) == False:
             break
 
     # send stop command as final message
     print("sending stop command, program closed")
-    lines = ["MATCH ENDED"]
+    lines = ["PROGRAM ENDED"]
     write_lcd_lines(lines)
     cmd_to_send : BotCommand = BotCommand("STOP")
     send_command(ser=ser_connection, cmd=cmd_to_send)
