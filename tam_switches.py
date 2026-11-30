@@ -10,13 +10,18 @@ pin_orange = 13
 pin_yellow = 6
 pin_green = 5
 
+# Keys
+TOGGLE_TEAM_COLOR = "toggle_team_color"
+TOGGLE_MATCH_TYPE = "toggle_match_type"
+TOGGLE_SEND_COMMANDS = "toggle_send_commands"
+
 
 SWITCHES = {
-    "toggle_team" : pin_green,
-    "toggle_goal" : pin_yellow,
-    "toggle_match_type" : pin_orange,
-    "toggle_recording" : pin_red,
-    "toggle_arduino_commands" : pin_brown,
+    TOGGLE_TEAM_COLOR : pin_brown,
+    TOGGLE_MATCH_TYPE : pin_yellow,
+    TOGGLE_SEND_COMMANDS : pin_orange,
+    "na1" : pin_green,
+    "na2" : pin_red,
 }
 
 

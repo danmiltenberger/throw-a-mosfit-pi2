@@ -1,6 +1,6 @@
 from tam_arduino import send_command, open_bot_serial
 from tam_binocular import setup_left_right_cams, get_left_right_frames
-#from tam_switches import setup_switches, get_switches_status_dict
+from tam_switches import setup_switches, get_switches_status_dict, TOGGLE_MATCH_TYPE, TOGGLE_SEND_COMMANDS, TOGGLE_TEAM_COLOR
 from tam_sonar import is_ball_ours, read_sonar_in
 from tam_vision import get_dual_camerastate
 from tam_classes import get_settings
@@ -10,6 +10,7 @@ from tam_constants import SCREEN_CENTER_X
 from tam_draw import draw_dualcamerastate_to_cam
 from tam_frame import show_frame_in_loop
 from tam_topdown import calc_angle_from_screen_center
+from tam_lcd import write_lcd_lines
 import math
 
 
@@ -26,7 +27,9 @@ def main():
 
     print("setting up cameras")
     cam_left, cam_right = setup_left_right_cams()
-    #setup_switches()
+
+    print("setting up switches")
+    setup_switches()
 
     print("setting up match vars")
     match_settings = get_settings(our_team_is_orange=False)     # TODO tie this to switch
@@ -34,9 +37,46 @@ def main():
     print("setting up hsv search dictionary")
     search_dict = load_search_dict_from_csv()
 
+
+    print("set up match variables, toggle start to start match")
+
+
+    team_info_line = "US: ORANGE GRE-PUR"
+
+    lcd_lines = [
+        "CHANGE SETTINGS",
+        team_info_line,
+        "MATCH: 1v1",
+        "Switch START to START"
+    ]
+
+    write_lcd_lines(lcd_lines)
+
+    while True:
+
+
+        switch_dict = get_switches_status_dict()
+
+        if switch_dict[TOGGLE_TEAM_COLOR] == True:
+            match_settings = get_settings(our_team_is_orange=True)
+            team_info_line = "US: ORANGE GRE-PUR"
+
+        else:
+            match_settings = get_settings(our_team_is_orange=False)
+            team_info_line = "US: YELLOW PUR-GRE"
+
+        if switch_dict[TOGGLE_SEND_COMMANDS] == True:
+            break
+        
     
     while True:
-        #switch_status_dict = get_switches_status_dict()
+
+
+
+        switch_status_dict = get_switches_status_dict()
+        if switch_dict[TOGGLE_SEND_COMMANDS] == False:
+            break
+
 
         frame_left, frame_right = get_left_right_frames(cam_left, cam_right)
 
