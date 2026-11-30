@@ -14,6 +14,8 @@ from tam_lcd import write_lcd_lines
 import math
 
 
+SHOW_DEBUG_CAMERA : bool = True
+
 DEFAULT_SPEED_PERCENT = 20
 
 MIN_ROTATE_SPEED = 20
@@ -72,16 +74,18 @@ def main():
 def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, search_dict):
     while True:
 
-        status = "STATUS: UNDECIDED"
-        sonar_dis = "SONAR IN: NA"
 
+        # break if stop sending commands
         if get_switch_status(TOGGLE_SEND_COMMANDS) == False:
             break
 
+        status = "STATUS: UNDECIDED"
+        sonar_dis = "SONAR IN: NA"
+
+    
         frame_left, frame_right = get_left_right_frames(cam_left, cam_right)
 
         dual_cs = get_dual_camerastate(frame_left=frame_left, frame_right=frame_right, match_set=match_settings, search_dict=search_dict)
-        frame_cs = draw_dualcamerastate_to_cam(dual_cs, match_settings, frame_left, frame_right)
 
         # default to brakes on, commands to be overwritten below
         cmd_to_send : BotCommand = BotCommand("STOP")
@@ -98,8 +102,7 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
             # look for the opponent goal!
             print("ball is ours!")
             status = "STATUS: LOOK FOR GOAL"
-            break
-
+            
         # if the ball is in either camera frame, center our bot to the ball
         elif (dual_cs.left.ball_in_frame) or (dual_cs.right.ball_in_frame):
 
@@ -143,10 +146,7 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
             slow_rotate_command = BotCommand(kind="ROTATE", angle= 30, speed=MIN_ROTATE_SPEED)
             cmd_to_send = slow_rotate_command
 
-        # TODO - only allow sending to arduino if switched on
-
         send_command(ser=ser_connection, cmd=cmd_to_send)
-
 
         lines = [
             "MATCH BEGAN",
@@ -155,10 +155,10 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
             ]
         write_lcd_lines(lines=lines)
 
-        if show_frame_in_loop(frame_cs) == False:
-            break
-
- 
+        if SHOW_DEBUG_CAMERA:
+            frame_cs = draw_dualcamerastate_to_cam(dual_cs, match_settings, frame_left, frame_right)
+            if show_frame_in_loop(frame_cs) == False:
+                break
 
 
 
