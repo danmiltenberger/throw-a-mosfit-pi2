@@ -50,11 +50,7 @@ def main():
         "Switch START to START"
     ]
 
-    write_lcd_lines(lcd_lines)
-
     while True:
-
-
         switch_dict = get_switches_status_dict()
 
         if switch_dict[TOGGLE_TEAM_COLOR] == True:
@@ -67,6 +63,8 @@ def main():
 
         if switch_dict[TOGGLE_SEND_COMMANDS] == True:
             break
+
+        write_lcd_lines(lcd_lines)
         
     
     while True:
