@@ -1,6 +1,6 @@
 from tam_arduino import send_command, open_bot_serial
 from tam_binocular import setup_left_right_cams, get_left_right_frames
-from tam_switches import setup_switches, get_switches_status_dict, TOGGLE_MATCH_TYPE, TOGGLE_SEND_COMMANDS, TOGGLE_TEAM_COLOR
+from tam_switches import setup_switches, get_switch_status, TOGGLE_MATCH_TYPE, TOGGLE_SEND_COMMANDS, TOGGLE_TEAM_COLOR
 from tam_sonar import is_ball_ours, read_sonar_in
 from tam_vision import get_dual_camerastate
 from tam_classes import get_settings
@@ -42,14 +42,15 @@ def main():
 
 
     team_info_line = "US: ORANGE GRE-PUR"
+    match_type_line = "MATCH: 1v1"
 
 
 
     while True:
 
-        switch_dict = get_switches_status_dict()
+        
 
-        if switch_dict[TOGGLE_TEAM_COLOR] == True:
+        if get_switch_status(TOGGLE_TEAM_COLOR) == True:
             match_settings = get_settings(our_team_is_orange=True)
             team_info_line = "US: ORANGE GRE-PUR"
 
@@ -57,14 +58,21 @@ def main():
             match_settings = get_settings(our_team_is_orange=False)
             team_info_line = "US: YELLOW PUR-GRE"
 
-        if switch_dict[TOGGLE_SEND_COMMANDS] == True:
+        if get_switch_status(TOGGLE_MATCH_TYPE) == True:
+            match_type_line = "MATCH: 1v1"
+        else:
+            match_type_line = "MATCH: PENALTY"
+
+
+
+        if get_switch_status(TOGGLE_SEND_COMMANDS) == True:
             break
 
         lcd_lines = [
         "CHANGE SETTINGS",
         team_info_line,
-        "MATCH: 1v1",
-        "Switch START to START"
+        match_type_line,
+        "switch START to go"
         ]
 
         write_lcd_lines(lcd_lines)
@@ -72,10 +80,13 @@ def main():
     
     while True:
 
+        lines = ["MATCH BEGAN"]
+        write_lcd_lines(lines=lines)
 
 
-        switch_status_dict = get_switches_status_dict()
-        if switch_dict[TOGGLE_SEND_COMMANDS] == False:
+
+        
+        if get_switch_status(TOGGLE_SEND_COMMANDS) == False:
             break
 
 
