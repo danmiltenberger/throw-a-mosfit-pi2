@@ -111,7 +111,7 @@ def main():
             dis_in = "None"
         else:
             dis_in = round(dis_in,1)
-            sonar_dis = str(dis_in)
+            sonar_dis = f"SONAR IN: {dis_in}"
 
         if is_ball_ours():
 
