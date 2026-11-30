@@ -6,7 +6,7 @@ from tam_vision import get_dual_camerastate
 from tam_classes import get_settings, Settings
 from tam_hsv import load_search_dict_from_csv
 from tam_arduino import BotCommand, send_command
-from tam_constants import SCREEN_CENTER_X
+from tam_constants import SCREEN_CENTER_X, BALL_RED, HAT_BLUE, HAT_FUCHSIA, HAT_GREEN, HAT_YELLOW
 from tam_draw import draw_dualcamerastate_to_cam
 from tam_frame import show_frame_in_loop
 from tam_topdown import calc_angle_from_screen_center
@@ -48,44 +48,58 @@ def main():
     print("setting up hsv search dictionary")
     search_dict = load_search_dict_from_csv()
 
-
-    print("set up match variables, toggle start to start match")
-
     while True:
-
         try:
             match_settings = update_match_settings()
-
             run_match(match_settings, cam_left, cam_right, ser_connection, search_dict)
+
         except KeyboardInterrupt:
             print("keyboard interrupt, closing")
             break
 
-    # one time closing
-    # send stop command as final message
-    print("sending stop command, program closed")
-    lines = ["PROGRAM ENDED"]
-    write_lcd_lines(lines)
-    cmd_to_send : BotCommand = BotCommand("STOP")
-    send_command(ser=ser_connection, cmd=cmd_to_send)
+        finally:
+            # one time closing
+            # send stop command as final message
+            print("sending stop command, program closed")
+            lines = ["PROGRAM ENDED"]
+            write_lcd_lines(lines)
+            cmd_to_send : BotCommand = BotCommand("STOP")
+            send_command(ser=ser_connection, cmd=cmd_to_send)
 
 
 
 def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, search_dict):
-    while True:
 
+    if match_settings.our_team_is_orange == True:
+        opponent_color = HAT_YELLOW
+    else:
+        opponent_color = HAT_BLUE
+
+    search_list_for_ball = [opponent_color, BALL_RED]
+    search_list_for_goal = [opponent_color, HAT_GREEN, HAT_FUCHSIA]
+    search_list_all = [opponent_color, BALL_RED, HAT_GREEN, HAT_FUCHSIA]
+    search_list = search_list_all
+
+
+    # default lcd info
+    status = "STATUS: UNDECIDED"
+    sonar_dis = "SONAR IN: NA"
+
+
+    while True:
 
         # break if stop sending commands
         if get_switch_status(TOGGLE_SEND_COMMANDS) == False:
             break
 
-        status = "STATUS: UNDECIDED"
-        sonar_dis = "SONAR IN: NA"
-
-    
+        # read and understand the frames
         frame_left, frame_right = get_left_right_frames(cam_left, cam_right)
-
-        dual_cs = get_dual_camerastate(frame_left=frame_left, frame_right=frame_right, match_set=match_settings, search_dict=search_dict)
+        dual_cs = get_dual_camerastate(
+            frame_left=frame_left, 
+            frame_right=frame_right, 
+            match_set=match_settings, 
+            search_dict=search_dict,
+            search_list=search_list)
 
         # default to brakes on, commands to be overwritten below
         cmd_to_send : BotCommand = BotCommand("STOP")
@@ -93,15 +107,18 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
         # our bot is blind to the ball below the cameras, so sonar checks if we have the ball
         dis_in = read_sonar_in()
         if dis_in is None:
-            dis_in = "None"
+            dis_in = 999
         else:
             dis_in = round(dis_in,1)
             sonar_dis = f"SONAR IN: {dis_in}"
 
-        if is_ball_ours():
+        # if we have the ball
+        if dis_in <= 5:
             # look for the opponent goal!
             print("ball is ours!")
             status = "STATUS: LOOK FOR GOAL"
+            search_list = search_list_for_goal
+
             
         # if the ball is in either camera frame, center our bot to the ball
         elif (dual_cs.left.ball_in_frame) or (dual_cs.right.ball_in_frame):
@@ -111,7 +128,7 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
             else:
                 ball_pos_px = dual_cs.right.ball_pos_px
 
-            # stop rotation or whatever and focus on the ball
+            # stop rotation and focus on the ball
             cmd_to_send : BotCommand = BotCommand("STOP")
 
             # try and center the ball in the frame
