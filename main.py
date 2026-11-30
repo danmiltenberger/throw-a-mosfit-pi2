@@ -43,14 +43,10 @@ def main():
 
     team_info_line = "US: ORANGE GRE-PUR"
 
-    lcd_lines = [
-        "CHANGE SETTINGS",
-        team_info_line,
-        "MATCH: 1v1",
-        "Switch START to START"
-    ]
+
 
     while True:
+
         switch_dict = get_switches_status_dict()
 
         if switch_dict[TOGGLE_TEAM_COLOR] == True:
@@ -63,6 +59,13 @@ def main():
 
         if switch_dict[TOGGLE_SEND_COMMANDS] == True:
             break
+
+        lcd_lines = [
+        "CHANGE SETTINGS",
+        team_info_line,
+        "MATCH: 1v1",
+        "Switch START to START"
+        ]
 
         write_lcd_lines(lcd_lines)
         
