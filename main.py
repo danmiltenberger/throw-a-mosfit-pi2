@@ -162,6 +162,8 @@ def main():
 
     # send stop command as final message
     print("sending stop command, program closed")
+    lines = ["MATCH ENDED"]
+    write_lcd_lines(lines)
     cmd_to_send : BotCommand = BotCommand("STOP")
     send_command(ser=ser_connection, cmd=cmd_to_send)
 
