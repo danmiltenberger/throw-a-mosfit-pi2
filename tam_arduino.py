@@ -54,6 +54,7 @@ class BotCommand:
     angle: float = 0.0
     seconds: Optional[float] = None
     radius: Optional[float] = None
+    turn: float = 0.0
 
     # ---- convenience constructors ----
     @classmethod
@@ -122,6 +123,14 @@ class BotCommand:
             if not 0 < self.speed <= 100:
                 raise ValueError("ROTAB speed must be between 0 (exclusive) and 100")
 
+        elif self.kind == "DRIVE":
+            if not 0 <= self.speed <= 100:
+                raise ValueError("DRIVE speed must be between 0 and 100")
+            if not -100 <= self.turn <= 100:
+                raise ValueError("DRIVE turn must be between -100 and 100")
+            if self.speed == 0 and self.turn == 0:
+                raise ValueError("DRIVE needs a non-zero speed or turn")
+
         elif self.kind in ("STOP", "TEST", "IR"):
             pass
 
@@ -146,6 +155,12 @@ class BotCommand:
             if self.radius is None:  # already rejected in __post_init__; narrows the type
                 raise ValueError("ROTAB requires a radius")
             return f"ROTAB_{_fmt(self.radius)}_{_fmt(self.angle)}_{_fmt(self.speed)}"
+
+        if self.kind == "DRIVE":
+            parts = ["DRIVE", _fmt(self.speed), _fmt(self.angle), _fmt(self.turn)]
+            if self.seconds is not None:
+                parts.append(_fmt(self.seconds))
+            return "_".join(parts)
 
         return self.kind  # STOP / TEST / IR
 

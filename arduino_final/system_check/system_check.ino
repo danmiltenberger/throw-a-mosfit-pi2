@@ -35,6 +35,15 @@
         e.g.  ROTAB_7_180      swing 180 deg CCW around a point 7 in ahead
               ROTAB_7_-90_80   90 deg CW around the same point at 80%
 
+    DRIVE_<SPEED%>_<ANGLE>_<TURN%>[_<SECONDS>]   strafe and rotate at the same time
+        SPEED % and ANGLE work exactly like STRAFE (ANGLE +CCW from east, 90 = forward).
+        TURN % is added rotation: positive = CCW (left), negative = CW (right), 0 = pure strafe.
+        SPEED 0 with a TURN gives a spin in place. If any wheel would exceed 100%, all
+        wheels are scaled down together so the motion keeps its shape.
+        SECONDS is optional (omitted = until STOP). Handy for steering toward a target:
+        e.g.  DRIVE_20_90_10      forward at 20% while curving left
+              DRIVE_20_90_-8_0.25 forward while curving right, auto-stops after 0.25 s
+
     STOP    brake all motors immediately
     TEST    run the full automatic motor test sequence
     IR      print the current IR sensor readings once
@@ -291,8 +300,8 @@ void printIRStatus() {
 // ---- Perimeter avoidance settings ----
 const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
 const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
-const float ESCAPE_SPEED_PCT = 20.0f;  // retreat speed
-const float ESCAPE_SECONDS = 0.3f;     // retreat duration (tune so it clears the white line)
+const float ESCAPE_SPEED_PCT = 30.0f;  // retreat speed
+const float ESCAPE_SECONDS = 0.6f;     // retreat duration (tune so it clears the white line)
 const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
 
 bool escaping = false;
@@ -410,6 +419,66 @@ void strafe(float speedPct, float angleDeg, float seconds) {
   driveAtAngle(speedPct, angleDeg, seconds);
 }
 
+// ---------------- Strafe + rotate combined ----------------
+/*
+  Translation uses the STRAFE math, scaled so the fastest wheel equals speedPct.
+  Rotation is then added on top (CCW positive: left wheels back, right wheels forward):
+
+    LF = trans_LF - turn     RF = trans_RF + turn
+    LB = trans_LB - turn     RB = trans_RB + turn
+
+  If the sum pushes any wheel past 100%, every wheel is scaled by the same factor so
+  the direction and the strafe/turn ratio are preserved.
+  seconds <= 0 means run until STOP.
+*/
+void driveMix(float speedPct, float angleDeg, float turnPct, float seconds) {
+  speedPct = constrain(speedPct, 0.0f, 100.0f);
+  turnPct = constrain(turnPct, -100.0f, 100.0f);
+
+  if (speedPct == 0 && turnPct == 0) {
+    Serial.println(F("DRIVE needs a non-zero speed or turn"));
+    return;
+  }
+
+  float rad = angleDeg * PI / 180.0f;
+  float vx = cos(rad);
+  float vy = sin(rad);
+
+  // fastest translation wheel = speedPct (the larger of these is always >= 1)
+  float scale = speedPct / max(fabs(vy + vx), fabs(vy - vx));
+
+  float lf = (vy + vx) * scale - turnPct;
+  float rf = (vy - vx) * scale + turnPct;
+  float lb = (vy - vx) * scale - turnPct;
+  float rb = (vy + vx) * scale + turnPct;
+
+  float peak = max(max(fabs(lf), fabs(rf)), max(fabs(lb), fabs(rb)));
+  if (peak > 100.0f) {
+    float k = 100.0f / peak;
+    lf *= k;
+    rf *= k;
+    lb *= k;
+    rb *= k;
+  }
+
+  // Remember the travel heading so perimeter avoidance can reverse it
+  strafeHeadingDeg = angleDeg;
+  headingValid = (speedPct > 0);
+
+  Serial.print(F("DRIVE angle "));
+  Serial.print(angleDeg, 1);
+  Serial.print(F(" deg, speed "));
+  Serial.print(speedPct, 0);
+  Serial.print(F("%, turn "));
+  Serial.print(turnPct, 0);
+  Serial.println(F("%"));
+
+  startMotor(findMotor("LF"), lf, seconds);
+  startMotor(findMotor("RF"), rf, seconds);
+  startMotor(findMotor("LB"), lb, seconds);
+  startMotor(findMotor("RB"), rb, seconds);
+}
+
 // ---------------- Rotate in place ----------------
 // CALIBRATE THIS: measured robot rotation rate (deg/sec) with all wheels at 100%.
 // Only used to estimate run time when ROTATE is sent without a SECONDS value.
@@ -457,7 +526,7 @@ void rotate(float speedPct, float degrees, float seconds) {
 // ---------------- Rotate about a point in front of the robot ----------------
 // CALIBRATE/MEASURE: lx + ly in inches, where lx = half the distance between left and
 // right wheel centers and ly = half the distance between front and back wheel axles.
-const float ROBOT_K_IN = 9.0f;
+const float ROBOT_K_IN = 6.0f;
 const float ROTAB_DEFAULT_SPEED_PCT = 50.0f;
 
 /*
@@ -582,7 +651,8 @@ void handleCommand(char *cmd) {
   char *name = strtok(cmd, "_");
   char *tok1 = strtok(NULL, "_");
   char *tok2 = strtok(NULL, "_");
-  char *tok3 = strtok(NULL, "_");   // only used by STRAFE (optional seconds)
+  char *tok3 = strtok(NULL, "_");   // STRAFE/ROTATE: optional seconds; ROTAB: optional speed; DRIVE: turn
+  char *tok4 = strtok(NULL, "_");   // DRIVE: optional seconds
 
   if (!name || !tok1) {
     Serial.println(F("Bad command. Use MOTOR_SPEED_SECONDS, STRAFE_SPEED_ANGLE, or ROTATE_SPEED_DEGREES"));
@@ -628,6 +698,20 @@ void handleCommand(char *cmd) {
     return;
   }
 
+  // ---- DRIVE_<speed>_<angle>_<turn>[_<seconds>] ----
+  if (strcmp(name, "DRIVE") == 0) {
+    if (!tok2 || !tok3) {
+      Serial.println(F("Bad command. Use DRIVE_SPEED_ANGLE_TURN[_SECONDS], e.g. DRIVE_20_90_10"));
+      return;
+    }
+    float speedPct = atof(tok1);
+    float angleDeg = atof(tok2);
+    float turnPct  = atof(tok3);
+    float seconds  = tok4 ? atof(tok4) : 0;   // 0 = until STOP
+    driveMix(speedPct, angleDeg, turnPct, seconds);
+    return;
+  }
+
   // ---- <MOTOR>_<speed>_<seconds> ----
   if (!tok2) {
     Serial.println(F("Bad command. Use MOTOR_SPEED_SECONDS, e.g. LF_100_10"));
@@ -650,7 +734,7 @@ void handleCommand(char *cmd) {
 
   int idx = findMotor(name);
   if (idx < 0) {
-    Serial.println(F("Unknown motor. Use LF, RF, LB, RB, ALL, STRAFE, ROTATE, or ROTAB"));
+    Serial.println(F("Unknown motor. Use LF, RF, LB, RB, ALL, STRAFE, ROTATE, ROTAB, or DRIVE"));
     return;
   }
   startMotor(idx, speedPct, seconds);
@@ -682,7 +766,7 @@ void setup() {
   Serial.begin(115200);
   initSteppers();   // keeps stepper outputs disabled
   initIRSensors();
-  Serial.println(F("Ready. Commands: MOTOR_SPEED_SECONDS (LF_100_10), STRAFE_SPEED_ANGLE (STRAFE_50_90), ROTATE_SPEED_DEGREES (ROTATE_60_90), ROTAB_RADIUS_DEGREES (ROTAB_7_180), STOP, TEST, IR"));
+  Serial.println(F("Ready. Commands: MOTOR_SPEED_SECONDS (LF_100_10), STRAFE_SPEED_ANGLE (STRAFE_50_90), ROTATE_SPEED_DEGREES (ROTATE_60_90), ROTAB_RADIUS_DEGREES (ROTAB_7_180), DRIVE_SPEED_ANGLE_TURN (DRIVE_20_90_10), STOP, TEST, IR"));
 }
 
 void loop() {

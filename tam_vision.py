@@ -18,8 +18,8 @@ from tam_constants import (
     HAT_BLUE,
     HAT_YELLOW,
     OBJECT_NAME,
-    HAT_FUCHSIA,
-    HAT_GREEN,
+    GOALPOST_PURPLE,
+    GOALPOST_GREEN,
     MIN_AREA_PX
 )
 from tam_points import FIELD_GOALBOX_CENTER_BOTTOM
@@ -265,8 +265,8 @@ def get_annotated_frame(frame: np.ndarray, search_dict: dict) -> np.ndarray:
     )
 
     # search for goals
-    goal_purple_info = get_object_info_from_name(hsv_frame, search_dict=search_dict, obj_name=HAT_FUCHSIA)
-    goal_green_info = get_object_info_from_name(hsv_frame, search_dict=search_dict, obj_name=HAT_GREEN)
+    goal_purple_info = get_object_info_from_name(hsv_frame, search_dict=search_dict, obj_name=GOALPOST_PURPLE)
+    goal_green_info = get_object_info_from_name(hsv_frame, search_dict=search_dict, obj_name=GOALPOST_GREEN)
 
     annotated_frame = draw_object_to_frame(
         annotated_frame, goal_green_info, color= GREEN
@@ -423,7 +423,7 @@ def get_dual_camerastate(
         frame_right: np.ndarray, 
         search_dict: dict, 
         match_set : Settings, 
-        search_list : list[str] = [BALL_RED, HAT_BLUE, HAT_YELLOW, HAT_FUCHSIA, HAT_GREEN]) -> DualCameraState:
+        search_list : list[str] = [BALL_RED, HAT_BLUE, HAT_YELLOW, GOALPOST_GREEN, GOALPOST_PURPLE]) -> DualCameraState:
     '''get the left and right camerastates from the left and right frames. Defaults to looking for all objects but optionally search for less'''
 
     our_left_is_green = match_set.left_is_green
@@ -464,7 +464,7 @@ def get_camerastate(
         ) -> CameraState:
     '''wrapper for get_camerastate_filtered but includes all'''
 
-    search_list = [BALL_RED, HAT_BLUE, HAT_YELLOW, HAT_FUCHSIA, HAT_GREEN]
+    search_list = [BALL_RED, HAT_BLUE, HAT_YELLOW, GOALPOST_PURPLE, GOALPOST_GREEN]
 
     cs = get_camerastate_filtered(
         search_list= search_list,
@@ -523,8 +523,8 @@ def get_camerastate_filtered(
                 cs.tbot_width_px = tbot_detect.width_px
 
     # green and purple might have two detections
-    if HAT_GREEN in search_list:
-        green_detect_list = get_detections_from_name(hsv_frame= hsv_frame, search_dict= search_dict, max_detections=2, obj_name=HAT_GREEN)
+    if GOALPOST_GREEN in search_list:
+        green_detect_list = get_detections_from_name(hsv_frame= hsv_frame, search_dict= search_dict, max_detections=2, obj_name=GOALPOST_GREEN)
 
         len_list = len(green_detect_list)
         if len_list == 0:
@@ -544,8 +544,8 @@ def get_camerastate_filtered(
                 cs.gp_green_dw_pos_px = bot_green_detect.camera_pos_px
                 cs.gp_green_dw_width_px = bot_green_detect.width_px
 
-    if HAT_FUCHSIA in search_list:
-        purpl_detect_list = get_detections_from_name(hsv_frame= hsv_frame, search_dict= search_dict, max_detections=2, obj_name=HAT_FUCHSIA)
+    if GOALPOST_PURPLE in search_list:
+        purpl_detect_list = get_detections_from_name(hsv_frame= hsv_frame, search_dict= search_dict, max_detections=2, obj_name=GOALPOST_PURPLE)
 
         len_list = len(purpl_detect_list)
         if len_list == 0:
