@@ -1,5 +1,4 @@
-from tam_save_load import get_iso_str
-
+from datetime import datetime
 
 ### library for all LCD functions including actual and simulated LCD
 
@@ -20,6 +19,15 @@ Made available under GNU GENERAL PUBLIC LICENSE
 # 2015-02-10, ver 0.1
 
 """
+
+
+def get_iso_str(include_sec:bool = False):
+    '''return a string format YYYY_MM_DD_HOUR_MIN and optionally +_SEc'''
+
+    if include_sec:
+        return datetime.now().strftime("%Y_%m_%d_T%H_%M_%S")
+    else:
+        return datetime.now().strftime("%Y_%m_%d_T%H_%M")
 
 # i2c bus (0 -- original Pi, 1 -- Rev 2 Pi)
 I2CBUS = 1
