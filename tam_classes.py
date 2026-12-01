@@ -7,8 +7,8 @@ import math
 color_dict = {
     BALL_RED : RED,
     HAT_BLUE : BLUE,
-    HAT_FUCHSIA : FUCHSIA,
-    HAT_GREEN : GREEN,
+    GOALPOST_PURPLE : FUCHSIA,
+    GOALPOST_GREEN : GREEN,
     HAT_YELLOW : YELLOW
 }
 
