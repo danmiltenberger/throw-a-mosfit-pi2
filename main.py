@@ -127,7 +127,7 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
 
 
     # default lcd info
-    status = "STATUS: UNDECIDED"
+    status = "UNDECIDED"
     sonar_dis = "SONAR IN: NA"
 
     # ---- state carried between frames ----
@@ -211,10 +211,26 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
             # if we have the ball
             if has_ball:
                 # look for the opponent goal!  (TODO: goal-finding commands go here)
-
-
                 state = "ball is ours!"
-                status = "STATUS: LOOK FOR GOAL"
+                status = "LOOK FOR GOAL"
+
+                # check if the goal is in frame
+                if dual_cs.left.their_goal_in_frame or dual_cs.right.their_goal_in_frame:
+                    # drive forward!
+                    status = "DRIVE TO GOAL"
+                    cmd_to_send = BotCommand(
+                        "STRAFE", 
+                        angle=90, 
+                        speed=DEFAULT_SPEED_PERCENT,
+                        seconds=5)
+                else:
+                    # rotate carefully (since we have the ball) until the goal is in frame
+                    cmd_to_send = BotCommand(
+                        kind="ROTAB",
+                        angle=180,
+                        seconds=5
+                    )
+
 
             # if the ball is in either camera frame, center our bot to the ball
             elif ball_seen:
@@ -222,10 +238,10 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
                     # far off to the side: turn on the spot until it's roughly ahead
                     if bearing_deg > 0:
                         state = "centering ball: rotating left"
-                        status = "STATUS: BALL LEFT"
+                        status = "BALL LEFT"
                     else:
                         state = "centering ball: rotating right"
-                        status = "STATUS: BALL RIGHT"
+                        status = "BALL RIGHT"
                     cmd_to_send = BotCommand("ROTATE", angle=10 if bearing_deg > 0 else -10,
                                              speed=MIN_ROTATE_SPEED, seconds=CMD_TTL_SECONDS)
                 else:
@@ -236,26 +252,26 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
                     else:
                         turn = max(-MAX_TURN_PERCENT, min(MAX_TURN_PERCENT, TURN_GAIN * bearing_deg))
                     state = "driving toward ball"
-                    status = "STATUS: CHASE BALL"
+                    status = "CHASE BALL"
                     cmd_to_send = BotCommand("DRIVE", angle=90, speed=DEFAULT_SPEED_PERCENT,
                                              turn=round(turn, 1), seconds=CMD_TTL_SECONDS)
 
             # ball dropped out of view while low in the frame: it's under/near the cameras, not lost
             elif last_ball_was_close and since_seen < BLIND_PUSH_MAX_SECONDS:
                 state = "ball below cameras: blind push"
-                status = "STATUS: BLIND PUSH"
+                status = "BLIND PUSH"
                 cmd_to_send = BotCommand("STRAFE", angle=90, speed=BLIND_PUSH_SPEED_PERCENT,
                                          seconds=CMD_TTL_SECONDS)
 
             # ball briefly missing: give the detector a moment before searching
             elif since_seen < LOST_GRACE_SECONDS:
                 state = "ball briefly missing: waiting"
-                status = "STATUS: BALL MISSING"
+                status = "BALL MISSING"
 
             # if we don't have the ball and it's not in frame, look for it
             else:
                 state = "rotating to look for ball"
-                status = "STATUS: LOOK FOR BALL"
+                status = "LOOK FOR BALL"
                 cmd_to_send = BotCommand("ROTATE", angle=SEARCH_ROTATE_DEG * search_dir,
                                          speed=MIN_ROTATE_SPEED, seconds=CMD_TTL_SECONDS)
 

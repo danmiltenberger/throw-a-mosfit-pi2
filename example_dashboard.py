@@ -11,10 +11,6 @@ search_dict = load_search_dict_from_csv()
 camL, camR = setup_left_right_cams()
 setup_switches()
 
-
-
-
-
 while True:
 
     if get_switch_status(TOGGLE_TEAM_COLOR) == True:
