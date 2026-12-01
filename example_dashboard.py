@@ -4,11 +4,13 @@ from tam_vision import get_dual_camerastate
 from tam_hsv import load_search_dict_from_csv
 from tam_classes import get_settings
 from tam_draw import draw_dualcamerastate_to_cam
-from tam_switches import get_switch_status, TOGGLE_TEAM_COLOR
+from tam_switches import get_switch_status, TOGGLE_TEAM_COLOR, setup_switches
 
 
 search_dict = load_search_dict_from_csv()
 camL, camR = setup_left_right_cams()
+setup_switches()
+
 
 if get_switch_status(TOGGLE_TEAM_COLOR) == True:
     settings = get_settings(our_team_is_orange= True)
