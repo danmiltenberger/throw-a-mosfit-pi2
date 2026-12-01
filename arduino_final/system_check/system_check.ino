@@ -57,7 +57,7 @@
   Tune ESCAPE_SPEED_PCT and ESCAPE_SECONDS below. If the robot is still on white after
   a retreat it retries (up to MAX_ESCAPE_TRIES), then stops. Any new serial command
   cancels a retreat in progress. (The blocking TEST sequence is not interrupted.)
-  Calibrate whiteValue/blackValue per sensor in irSensors[] below.
+  Calibrate whiteValue/grayValue/blackValue per sensor in irSensors[] below.
 
   Commands are non-blocking: each motor stops on its own timer.
 
@@ -79,7 +79,8 @@ struct IRSensor {
   int analogPin;
   int digitalPin;
   int whiteValue;   // raw reading over white
-  int blackValue;   // raw reading over black
+  int grayValue;    // raw reading over gray
+  int blackValue;   // raw reading over black (readings rise as the surface gets darker)
 };
 
 // ---------------- Stepper pins ----------------
@@ -239,9 +240,9 @@ int findMotor(const char *name) {
 
 // ---------------- IR reflectance sensors ----------------
 IRSensor irSensors[] = {
-  // name,      analog, digital, white, black   (CALIBRATE white/black per sensor)
-  { "Left",     A0,     A1,      100,   800 },   // front left
-  { "Right",    A2,     A3,      100,   800 }    // front right
+  // name,      analog, digital, white, gray, black   (white ~30, gray ~200 measured; black is a PLACEHOLDER - measure it)
+  { "Left",     A0,     A1,      30,    200,  800 },   // front left
+  { "Right",    A2,     A3,      30,    200,  800 }    // front right
 };
 
 const int NUM_IR_SENSORS = sizeof(irSensors) / sizeof(irSensors[0]);
@@ -263,14 +264,17 @@ int readIRAveraged(int pin) {
 }
 
 const char* classifyIR(const IRSensor& sensor, int value) {
-  long span = (long)sensor.blackValue - sensor.whiteValue;
-  if (span == 0) return "CHECK CALIBRATION";
+  // Calibration points must be in order: white < gray < black
+  if (sensor.whiteValue >= sensor.grayValue || sensor.grayValue >= sensor.blackValue) {
+    return "CHECK CALIBRATION";
+  }
 
-  // Position between white (0%) and black (100%)
-  long pct = ((long)(value - sensor.whiteValue) * 100) / span;
+  // Boundaries sit halfway between neighboring calibration points
+  int whiteGrayCut = (sensor.whiteValue + sensor.grayValue) / 2;   // 115 with white=30, gray=200
+  int grayBlackCut = (sensor.grayValue + sensor.blackValue) / 2;
 
-  if (pct < 33) return "WHITE";
-  if (pct < 66) return "GRAY";
+  if (value < whiteGrayCut) return "WHITE";
+  if (value < grayBlackCut) return "GRAY";
   return "BLACK";
 }
 
@@ -300,7 +304,7 @@ void printIRStatus() {
 // ---- Perimeter avoidance settings ----
 const int IR_LEFT = 0;                 // index of front-left sensor in irSensors[]
 const int IR_RIGHT = 1;                // index of front-right sensor in irSensors[]
-const float ESCAPE_SPEED_PCT = 30.0f;  // retreat speed
+const float ESCAPE_SPEED_PCT = 60.0f;  // retreat speed
 const float ESCAPE_SECONDS = 0.6f;     // retreat duration (tune so it clears the white line)
 const int MAX_ESCAPE_TRIES = 3;        // retreats attempted while still reading white
 

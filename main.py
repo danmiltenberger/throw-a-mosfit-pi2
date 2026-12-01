@@ -1,24 +1,3 @@
-"""
-Soccer bot main program (your updated main with the lost-ball / latency / safety changes).
-
-Changes from your version:
-  1. Ball vanishing while it was low in the frame = "close", so creep forward (blind push)
-     until the sonar confirms the ball, instead of going back to searching.
-  2. Short grace period before searching; the search spins toward the side the ball was last seen.
-  3. Approach uses DRIVE (strafe + rotate) so the bot steers toward the ball while driving.
-  4. Sonar "have ball" is debounced both ways (N consecutive readings to latch / to release).
-  5. Search list returns to search_list_all when the ball is no longer ours (before, once the
-     ball was ours the list stayed on goal-only, so the bot could not find the ball again).
-  6. Commands no longer wait 0.5 s for an Arduino reply (read_reply=False), carry a firmware-side
-     time limit, and are re-sent as a heartbeat only when they change or are about to expire.
-  7. After the Arduino reports an "IR:" perimeter retreat, commands pause long enough for it to finish.
-  8. LCD is only rewritten when the text changed (and not more often than LCD_MIN_INTERVAL).
-  9. The robot is always sent STOP when a match ends or crashes; "PROGRAM ENDED" is only shown when
-     the program actually exits (before, it was shown every time the START switch was turned off).
-
-Assumes ball_pos_px is (x, y) in pixels with y increasing downward.
-"""
-
 from tam_arduino import send_command, open_bot_serial
 from tam_binocular import setup_left_right_cams, get_left_right_frames
 from tam_switches import setup_switches, get_switch_status, TOGGLE_MATCH_TYPE, TOGGLE_SEND_COMMANDS, TOGGLE_TEAM_COLOR
@@ -28,10 +7,11 @@ from tam_classes import get_settings, Settings
 from tam_hsv import load_search_dict_from_csv
 from tam_arduino import BotCommand, send_command
 from tam_constants import SCREEN_CENTER_X, BALL_RED, HAT_BLUE, GOALPOST_PURPLE, GOALPOST_GREEN, HAT_YELLOW
-from tam_draw import draw_dualcamerastate_to_cam
+from tam_draw import draw_dualcamerastate_to_cam, get_midpoint
 from tam_frame import show_frame_in_loop
 from tam_topdown import calc_angle_from_screen_center
 from tam_lcd import write_lcd_lines
+from tam_immu import read_immu
 import math
 import time
 
@@ -39,7 +19,7 @@ import time
 SHOW_DEBUG_CAMERA : bool = True
 
 # ---- speeds ----
-DEFAULT_SPEED_PERCENT = 20
+DEFAULT_SPEED_PERCENT = 30
 BLIND_PUSH_SPEED_PERCENT = 15      # creep speed once the ball is below the cameras
 MIN_ROTATE_SPEED = 20
 
@@ -231,6 +211,8 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
             # if we have the ball
             if has_ball:
                 # look for the opponent goal!  (TODO: goal-finding commands go here)
+
+
                 state = "ball is ours!"
                 status = "STATUS: LOOK FOR GOAL"
 
