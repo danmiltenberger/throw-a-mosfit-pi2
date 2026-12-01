@@ -228,7 +228,8 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
                     cmd_to_send = BotCommand(
                         kind="ROTAB",
                         angle=180,
-                        seconds=5
+                        seconds=5,
+                        radius=10,
                     )
 
 
