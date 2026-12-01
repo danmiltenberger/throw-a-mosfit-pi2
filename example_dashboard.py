@@ -12,15 +12,17 @@ camL, camR = setup_left_right_cams()
 setup_switches()
 
 
-if get_switch_status(TOGGLE_TEAM_COLOR) == True:
-    settings = get_settings(our_team_is_orange= True)
-else:
-    settings = get_settings(our_team_is_orange=False)
 
-frame_field_orig = get_field_frame(settings)
 
 
 while True:
+
+    if get_switch_status(TOGGLE_TEAM_COLOR) == True:
+        settings = get_settings(our_team_is_orange= True)
+    else:
+        settings = get_settings(our_team_is_orange=False)
+
+    frame_field_orig = get_field_frame(settings)
 
     frame_left, frame_right = get_left_right_frames(camL, camR)
 
