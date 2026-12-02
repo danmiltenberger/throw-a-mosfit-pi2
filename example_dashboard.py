@@ -26,11 +26,7 @@ while True:
 
     frame_cam = draw_dualcamerastate_to_cam(dual_cs, settings, frame_left, frame_right)
 
-    frame_field = frame_field_orig.copy()
-
-    frame_dashboard = concat_frames(frame_cam, frame_field)
-
-    if show_frame_in_loop(frame_dashboard) == False:
+    if show_frame_in_loop(frame_cam) == False:
         break
 
 
