@@ -1,6 +1,6 @@
 import RPi.GPIO as GPIO #type: ignore
 import time
-from tam_lcd import write_lcd_lines
+#from tam_lcd import write_lcd_lines
 from dataclasses import dataclass
 
 # color | GPIO pin
@@ -94,7 +94,7 @@ def print_switch_status():
     ]
 
     print(print_str)
-    write_lcd_lines(lines)
+    #write_lcd_lines(lines)
 
 
 
