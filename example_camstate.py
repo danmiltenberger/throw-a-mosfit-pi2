@@ -41,6 +41,6 @@ dual = get_dual_camerastate(match_set=match_set, frame_left= left_frame, frame_r
 blended = draw_dualcamerastate_to_cam(dual, match_set, left_frame=left_frame)
 
 
-dashboard = concat_frames(blended, field_frame)
-show_frame(dashboard)
+#dashboard = concat_frames(blended, field_frame)
+show_frame(blended)
 

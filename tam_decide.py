@@ -17,8 +17,8 @@ from tam_colors import PURPLE, GREEN, BLUE, YELLOW
 from tam_topdown import convert_to_field, calc_range_and_bearing_with_two_sightings
 from tam_constants import (
     HAT_BLUE,
-    HAT_FUCHSIA,
-    HAT_GREEN,
+    GOALPOST_GREEN,
+    GOALPOST_PURPLE,
     HAT_YELLOW,
     BALL_RED,
     BEARING_NORTH,
