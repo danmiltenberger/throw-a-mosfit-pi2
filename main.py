@@ -19,7 +19,7 @@ import time
 SHOW_DEBUG_CAMERA : bool = True
 
 # ---- speeds ----
-DEFAULT_SPEED_PERCENT = 30
+DEFAULT_SPEED_PERCENT = 60
 BLIND_PUSH_SPEED_PERCENT = 15      # creep speed once the ball is below the cameras
 MIN_ROTATE_SPEED = 20
 
