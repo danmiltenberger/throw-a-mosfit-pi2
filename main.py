@@ -10,7 +10,7 @@ from tam_constants import SCREEN_CENTER_X, BALL_RED, HAT_BLUE, GOALPOST_PURPLE, 
 from tam_draw import draw_dualcamerastate_to_cam, get_midpoint
 from tam_frame import show_frame_in_loop
 from tam_topdown import calc_angle_from_screen_center
-#from tam_lcd import write_lcd_lines
+from tam_lcd import write_lcd_lines
 from tam_immu import read_immu
 import math
 import time
@@ -52,7 +52,7 @@ def print_and_lcd(lines : list[str]):
     for line in lines:
         print(line)
 
-    #write_lcd_lines(lines)
+    write_lcd_lines(lines)
 
 
 def drain_arduino(ser) -> bool:
@@ -108,7 +108,7 @@ def main():
     finally:
         # one time closing: send stop command as final message
         print("sending stop command, program closed")
-        #write_lcd_lines(["PROGRAM ENDED"])
+        write_lcd_lines(["PROGRAM ENDED"])
         send_command(ser=ser_connection, cmd=BotCommand("STOP"), read_reply=False)
 
 
@@ -292,7 +292,7 @@ def run_match(match_settings: Settings, cam_left, cam_right, ser_connection, sea
                 sonar_dis
                 ]
             if lines != last_lcd_lines and now - last_lcd_time >= LCD_MIN_INTERVAL:
-                #write_lcd_lines(lines=lines)
+                write_lcd_lines(lines=lines)
                 last_lcd_lines = lines
                 last_lcd_time = now
 
@@ -336,7 +336,7 @@ def update_match_settings() -> Settings:
         "switch START to go"
         ]
 
-        #write_lcd_lines(lcd_lines)
+        write_lcd_lines(lcd_lines)
 
             
 
